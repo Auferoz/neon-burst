@@ -6,6 +6,7 @@ import { igdbImage } from '../../utils/igdbImage';
 import { igdbGameUrl } from '../../utils/igdbUrl';
 import { badgeClass, textClass, personalBand } from '../../utils/ratingBands';
 import PlayedGamesEditButton from '../../components/Vue/PlayedGamesEditButton.vue';
+import ShareSection from '../../components/Vue/Share/ShareSection.vue';
 
 export const prerender = false;
 
@@ -559,6 +560,9 @@ const hasLightbox = galleryGroups.length > 0;
 					<p class="text-xs text-text-muted">Sin registros de fechas</p>
 				)}
 			</div>
+
+			<!-- Compartir: imágenes 1080x1920 para redes -->
+			<ShareSection client:load game={JSON.parse(JSON.stringify(game))} />
 		</div>
 	</div>
 	{hasLightbox && (

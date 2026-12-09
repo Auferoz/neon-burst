@@ -1,7 +1,7 @@
 {
   "name": "neon-burst",
   "type": "module",
-  "version": "1.22.0",
+  "version": "1.23.2",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -38,9 +38,11 @@
   "dependencies": {
     "@astrojs/cloudflare": "^13.1.2",
     "@astrojs/vue": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.2.1",
     "astro": "^6.0.5",
     "howlongtobeat": "^1.8.0",
+    "modern-screenshot": "^4.7.0",
     "sortablejs": "^1.15.7",
     "tailwindcss": "^4.2.1",
     "vue": "^3.5.30",

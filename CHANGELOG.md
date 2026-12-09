@@ -6,6 +6,20 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.23.2 — 2026-12-09
+- Compartir: un juego jugado en varios años ahora muestra el rango completo (por ejemplo 2022–2026) en la cabecera, en la caja "Jugado en" y en el pie de la imagen. Antes las tres decían solo el primer año, así que una partida de cinco años se anunciaba como si hubiera sido de uno
+- Compartir: cuando el rango abarca más de un año, el número se dibuja algo más chico para que la caja no se coma la portada; con un solo año queda igual que antes
+
+## 1.23.1 — 2026-12-09
+- Compartir: las tres imágenes usan ahora la tipografía JetBrains Mono del diseño original (autoalojada, solo para estas imágenes), así que los textos ya no se parten en dos líneas (por ejemplo la plataforma o la compañía) y el contenido ocupa todo el alto
+- Compartir: se muestran todos los géneros del juego y el año de "Jugado en" es siempre uno solo, como en el diseño
+- Compartir: la fecha de lanzamiento sale siempre como DD/MM/AAAA, sin quedar un juego con el mes sin cero adelante
+
+## 1.23.0 — 2026-12-09
+- Juegos jugados: nueva sección "Compartir" en la ficha de cada juego, debajo del Historial, con tres diseños de imagen vertical (1080×1920) para historias: Neón centrado, Póster y Panel HUD
+- La imagen se arma con los datos del juego (portada, estado, horas, logros, fechas jugadas y la media de tus puntajes) y se muestra en una vista previa antes de compartir
+- Desde la vista previa puedes compartir en X, Instagram o WhatsApp (en el celular se abre el menú de compartir con la imagen) o descargar el PNG; en el computador se descarga la imagen y se abre X o WhatsApp para que la adjuntes, y para Instagram debes subirla desde la app
+
 ## 1.22.0 — 2026-11-17
 - Manga: la sección ahora es privada y pide el mismo PIN que Streaming y TodoList; su tarjeta vuelve al inicio, pero el buscador global solo muestra manga con la sesión abierta
 
