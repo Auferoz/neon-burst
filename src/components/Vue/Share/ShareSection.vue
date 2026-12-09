@@ -122,10 +122,25 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/**
+ * The dialog is teleported to <body>, so the page behind it keeps its place in
+ * the tab order and the accessibility tree even while it is visually covered —
+ * a screen reader can still walk the page under the overlay. `inert` removes a
+ * subtree from focus, assistive tech and pointer events at once. The dialog is
+ * outside <main>, so it stays reachable.
+ */
+function setBackgroundInert(on: boolean) {
+  for (const el of document.querySelectorAll<HTMLElement>('body > main, body > nav')) {
+    if (on) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }
+}
+
 async function openFor(d: Design, e: MouseEvent) {
   opener = e.currentTarget as HTMLElement;
   open.value = true;
   document.body.style.overflow = 'hidden';
+  setBackgroundInert(true);
   document.addEventListener('keydown', onKeydown);
   nextTick(() => closeBtn.value?.focus());
   await generate(d);
@@ -140,6 +155,8 @@ function close() {
   resetPreview();
   document.body.style.overflow = '';
   document.removeEventListener('keydown', onKeydown);
+  // Before focusing the opener: it lives inside <main>, which is still inert.
+  setBackgroundInert(false);
   opener?.focus();
   opener = null;
 }
@@ -187,7 +204,10 @@ onBeforeUnmount(() => {
   runId++;
   resetPreview();
   document.removeEventListener('keydown', onKeydown);
-  if (open.value) document.body.style.overflow = '';
+  if (open.value) {
+    document.body.style.overflow = '';
+    setBackgroundInert(false);
+  }
 });
 
 const actionClass =

@@ -6,6 +6,9 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.23.3 — 2026-12-09
+- Compartir: con la ventana de compartir abierta, el resto de la página deja de ser navegable con el teclado y con lector de pantalla. Antes seguía ahí por detrás, así que se podía tabular hacia contenido tapado
+
 ## 1.23.2 — 2026-12-09
 - Compartir: un juego jugado en varios años ahora muestra el rango completo (por ejemplo 2022–2026) en la cabecera, en la caja "Jugado en" y en el pie de la imagen. Antes las tres decían solo el primer año, así que una partida de cinco años se anunciaba como si hubiera sido de uno
 - Compartir: cuando el rango abarca más de un año, el número se dibuja algo más chico para que la caja no se coma la portada; con un solo año queda igual que antes
