@@ -10,6 +10,10 @@
 
 import { env } from 'cloudflare:workers';
 import type { CastMember, Season, SeriesImages, Video } from './seriesService';
+import {
+  appendSeasons, mainGenre, seasonsToAsk, toEpisodeSeason,
+  type EpisodeSeason, type TmdbEpisodeRow,
+} from '../utils/episodeList';
 import { slugToQuery } from '../utils/mediaQuery';
 import {
   splitTrailingYear, toSearchResults, toSeasonOptions, yearOf,
@@ -125,6 +129,61 @@ export async function fetchTmdbShowPreview(
       poster: tmdbImage(data.poster_path, 'w342'),
       overview: data.overview || '',
       seasons: toSeasonOptions(data.seasons),
+    },
+  };
+}
+
+/** Una serie con sus episodios, para seguirla desde la app de Windows. */
+export interface TmdbEpisodeList {
+  tmdb_id: number;
+  title: string;
+  genre: string;
+  anime: boolean;
+  image: string;
+  /** `false` cuando `image` es el póster, porque no hay fondo. */
+  wide: boolean;
+  seasons: EpisodeSeason[];
+}
+
+/**
+ * Episodios desde la temporada `from`, sin especiales. Mismo contrato que
+ * `fetchTmdbShowPreview`. Si falla cualquier parte se responde que TMDB no está:
+ * media lista haría creer que faltan temporadas.
+ */
+export async function fetchTmdbEpisodeList(
+  tmdbId: number, from: number
+): Promise<{ available: boolean; list: TmdbEpisodeList | null }> {
+  const { status, data: show } = await tmdbRequest<TmdbTvShow>(`/tv/${tmdbId}`);
+  if (!show) return { available: status === 404, list: null };
+
+  const minutes = show.episode_run_time?.[0] ?? 0;
+  const seasons: EpisodeSeason[] = [];
+  for (const numbers of seasonsToAsk(show.seasons, from)) {
+    const part = await tmdbFetch<Record<string, { episodes?: TmdbEpisodeRow[] } | undefined>>(
+      `/tv/${tmdbId}`, appendSeasons(numbers)
+    );
+    if (!part) return { available: false, list: null };
+    for (const number of numbers) {
+      const rows = part[`season/${number}`]?.episodes;
+      if (!rows) return { available: false, list: null };
+      // El largo que usa el PUT de episodios para validar
+      const total = show.seasons?.find(s => s.season_number === number)?.episode_count;
+      const season = toEpisodeSeason(number, rows, minutes);
+      seasons.push({ ...season, episode_count: total || season.episode_count });
+    }
+  }
+
+  const anime = show.original_language === 'ja' && !!show.genres?.some(g => g.name === 'Animación');
+  return {
+    available: true,
+    list: {
+      tmdb_id: show.id,
+      title: show.name || show.original_name || '',
+      genre: mainGenre(show.genres, anime),
+      anime,
+      image: tmdbImage(show.backdrop_path, 'w1280') || tmdbImage(show.poster_path, 'w780'),
+      wide: !!show.backdrop_path,
+      seasons,
     },
   };
 }

@@ -250,6 +250,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID |
 | `/api/series/search` | GET | Igual que `/api/movies/search`, para series |
 | `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) `watched_seasons` (las ya registradas) y `watched_episodes` |
+| `/api/series/episodes` | GET | `?tmdb_id=<id>&from=<temporada>` → episodios según TMDB sin guardar nada (`title`, `genre`, `anime`, `image`, `wide`, `seasons: [{ number, episode_count, minutes, episodes: [{ number, name, air_date }] }]`), sin especiales. `number` es la posición en la temporada, igual que en el PUT. Responde la lista completa o 502, nunca a medias |
 | `/api/series/episodes` | PUT | `{ tmdb_id, season_number, year_watched, platform?, episodes: [{ number, watched_on }] }` → deja la temporada con **exactamente** esos episodios (idempotente; `watched_on` null = visto antes de llevar registro). Con el primero crea la temporada `ongoing`, con todos los de TMDB pasa a `completed`; nunca la borra, y `year_watched`/`platform` solo se escriben al crearla. 400 inválido, 404 TMDB no tiene la temporada, 502 TMDB no respondió |
 | `/api/series/sync` | GET | Trigger Trakt series sync (requires auth) |
 | `/api/series/score/[slug]` | PUT | Mismo body y semántica que `/api/movies/score/[tmdbId]`, keyed por `trakt_slug` (`rating_personal` es una fila por serie, no por temporada) |

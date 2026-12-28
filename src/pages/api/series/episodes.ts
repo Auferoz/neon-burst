@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { setSeasonEpisodes } from '../../../services/seriesEpisodes';
 import { syncShowByTmdbId } from '../../../services/seriesSync';
-import { fetchTmdbShowPreview } from '../../../services/tmdbSeries';
+import { fetchTmdbEpisodeList, fetchTmdbShowPreview } from '../../../services/tmdbSeries';
 import { parseSeasonProgress } from '../../../utils/seasonEpisodes';
 
 export const prerender = false;
@@ -12,6 +12,23 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+
+const positive = (value: string | null) => (value && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null);
+
+/**
+ * GET /api/series/episodes?tmdb_id=<id>&from=<temporada> — los episodios de una
+ * serie según TMDB, sin guardar nada. La app los usa para llevar los pendientes
+ * con la misma numeración que el PUT de abajo.
+ */
+export const GET: APIRoute = async ({ url }) => {
+  const id = positive(url.searchParams.get('tmdb_id'));
+  const from = positive(url.searchParams.get('from') ?? '1');
+  if (!id || !from) return json({ error: 'tmdb_id y from deben ser números mayores que 0' }, 400);
+
+  const { available, list } = await fetchTmdbEpisodeList(id, from);
+  if (!available) return json({ error: 'TMDB no respondió' }, 502);
+  return list ? json(list) : json({ error: `TMDB no tiene ninguna serie con el id ${id}` }, 404);
+};
 
 /**
  * PUT /api/series/episodes — los episodios vistos de una temporada, todos
