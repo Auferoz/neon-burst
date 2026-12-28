@@ -4,6 +4,8 @@
  */
 
 import { env } from 'cloudflare:workers';
+import { fetchTmdbMovieArt } from './tmdbMovies';
+import { traktImage } from '../utils/mediaImages';
 
 const TRAKT_USERNAME = 'Auferoz';
 const TRAKT_API_URL = 'https://api.trakt.tv';
@@ -37,11 +39,6 @@ interface TraktList {
   ids: { trakt: number; slug: string };
   description: string;
   item_count: number;
-}
-
-function traktImage(url?: string): string {
-  if (!url) return '';
-  return url.startsWith('http') ? url : `https://${url}`;
 }
 
 /**
@@ -131,6 +128,29 @@ async function upsertWatched(
   }
 
   return { written, skipped };
+}
+
+/**
+ * Completa desde TMDB el póster y el fondo de las filas que quedaron sin imagen:
+ * Trakt ya no sirve las suyas. Acotado por corrida para no agotar los subrequests
+ * del worker; lo que falte entra en la siguiente.
+ */
+async function fillMissingArt(db: D1Database): Promise<void> {
+  const { results } = await db.prepare(
+    `SELECT tmdb_id FROM movies_cache
+     WHERE tmdb_id IS NOT NULL AND (poster IS NULL OR poster = '')
+     ORDER BY updated_at DESC LIMIT 20`
+  ).all<{ tmdb_id: number }>();
+
+  for (const { tmdb_id } of results) {
+    const art = await fetchTmdbMovieArt(tmdb_id);
+    if (!art) continue;
+    await db.prepare(
+      `UPDATE movies_cache SET
+        poster = COALESCE(NULLIF(poster, ''), ?), thumb = COALESCE(NULLIF(thumb, ''), ?)
+       WHERE tmdb_id = ?`
+    ).bind(art.poster, art.thumb, tmdb_id).run();
+  }
 }
 
 async function fetchUserMovieLists(): Promise<TraktList[]> {
@@ -223,7 +243,9 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
         tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id, title=excluded.title,
         year=excluded.year, released=excluded.released, runtime=excluded.runtime,
         genres=excluded.genres, overview=excluded.overview, rating=excluded.rating,
-        poster=excluded.poster, thumb=excluded.thumb, updated_at=excluded.updated_at`
+        poster=COALESCE(NULLIF(excluded.poster, ''), movies_cache.poster),
+        thumb=COALESCE(NULLIF(excluded.thumb, ''), movies_cache.thumb),
+        updated_at=excluded.updated_at`
     );
 
     const ops = [];
@@ -253,6 +275,12 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
   const { written, skipped } = await upsertWatched(db, items, currentYear);
   if (skipped) console.warn(`[moviesSync] ${skipped} películas sin tmdb_id quedaron fuera de la lista`);
   console.log(`[moviesSync] ${written} entradas registradas en movies_watched (${currentYear})`);
+
+  try {
+    await fillMissingArt(db);
+  } catch (e) {
+    console.error('[moviesSync] fillMissingArt failed:', e);
+  }
 
   return { synced, errors, lists: 1 };
 }

@@ -5,6 +5,7 @@
 
 import { env } from 'cloudflare:workers';
 import { fetchTmdbShowDetail, fetchTmdbTvImdbId, fetchTmdbTvScore, resolveTmdbTvId, TMDB_SOURCE } from './tmdbSeries';
+import { blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, liveImage, traktImage } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores } from './movieScores';
 
@@ -20,11 +21,6 @@ function getTraktHeaders(): Record<string, string> {
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-function traktImage(url?: string): string {
-  if (!url) return '';
-  return url.startsWith('http') ? url : `https://${url}`;
-}
 
 export interface SeriesWatchedRow {
   id: number;
@@ -552,10 +548,10 @@ async function rowToSeriesDetail(db: D1Database, row: Record<string, unknown>, r
   let images: SeriesImages = { poster: [], fanart: [], thumb: [], banner: [], logo: [], clearart: [] };
   let seasons: Season[] = [];
 
-  try { cast = JSON.parse((row.cast_json as string) || '[]'); } catch { /* */ }
+  try { cast = JSON.parse(blankDeadImages((row.cast_json as string) || '[]')); } catch { /* */ }
   try { videos = JSON.parse((row.videos_json as string) || '[]'); } catch { /* */ }
-  try { images = JSON.parse((row.images_json as string) || '{}'); } catch { /* */ }
-  try { seasons = JSON.parse((row.seasons_json as string) || '[]'); } catch { /* */ }
+  try { images = JSON.parse(blankDeadImages((row.images_json as string) || '{}')); } catch { /* */ }
+  try { seasons = JSON.parse(blankDeadImages((row.seasons_json as string) || '[]')); } catch { /* */ }
 
   // Fetch watched entries
   const { results: watched } = await db.prepare(
@@ -582,15 +578,15 @@ async function rowToSeriesDetail(db: D1Database, row: Record<string, unknown>, r
     network: (row.network as string) || '',
     status: (row.status as string) || '',
     runtime: (row.runtime as number) || 0,
-    poster: (row.poster as string) || '',
-    thumb: (row.thumb as string) || '',
+    poster: liveImage(row.poster as string),
+    thumb: liveImage(row.thumb as string),
     tagline: (row.tagline as string) || '',
     certification: (row.certification as string) || '',
     country: (row.country as string) || '',
     language: (row.language as string) || '',
     trailer,
-    fanart: (row.fanart as string) || '',
-    logo: (row.logo as string) || '',
+    fanart: liveImage(row.fanart as string),
+    logo: liveImage(row.logo as string),
     airs_day: (row.airs_day as string) || '',
     airs_time: (row.airs_time as string) || '',
     airs_timezone: (row.airs_timezone as string) || '',
@@ -665,27 +661,30 @@ async function fetchSeriesDetail(db: D1Database, slug: string, tmdbId: number): 
   await sleep(300);
 
   // 2. Fetch cast
-  const cast = await fetchTraktShowPeople(slug);
+  const traktCast = await fetchTraktShowPeople(slug);
   await sleep(300);
 
   // 3. Fetch seasons + episodes
-  const seasons = await fetchTraktSeasons(slug);
+  const traktSeasons = await fetchTraktSeasons(slug);
   await sleep(300);
 
   // 4. Fetch TMDB videos
   const videos = await fetchTmdbTvVideos(tmdbId);
 
-  // Extract images
-  const images: SeriesImages = {
-    poster: (show.images?.poster || []).map(traktImage),
-    fanart: (show.images?.fanart || []).map(traktImage),
-    thumb: (show.images?.thumb || []).map(traktImage),
-    banner: (show.images?.banner || []).map(traktImage),
-    logo: (show.images?.logo || []).map(traktImage),
-    clearart: (show.images?.clearart || []).map(traktImage),
-  };
+  // Trakt ya no sirve imágenes: sus datos se guardan igual y las fotos salen de TMDB
+  const art = tmdbId ? await fetchTmdbShowDetail(tmdbId) : null;
+  const cast = fillHeadshots(traktCast, art?.cast);
+  const seasons = fillSeasonImages(traktSeasons, art?.seasons);
+  const images: SeriesImages = fillImages({
+    poster: (show.images?.poster || []).map(traktImage).filter(Boolean),
+    fanart: (show.images?.fanart || []).map(traktImage).filter(Boolean),
+    thumb: (show.images?.thumb || []).map(traktImage).filter(Boolean),
+    banner: (show.images?.banner || []).map(traktImage).filter(Boolean),
+    logo: (show.images?.logo || []).map(traktImage).filter(Boolean),
+    clearart: (show.images?.clearart || []).map(traktImage).filter(Boolean),
+  }, art?.images);
 
-  const fanart = images.fanart[0] || '';
+  const fanart = images.fanart[0] || art?.fanart || '';
   const logo = images.logo[0] || '';
 
   let trailer = '';

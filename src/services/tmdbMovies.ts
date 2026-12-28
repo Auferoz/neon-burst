@@ -191,6 +191,13 @@ export async function fetchTmdbMovieDetail(tmdbId: number): Promise<TmdbMovieDet
   };
 }
 
+/** Solo póster y fondo, para filas del caché que quedaron sin imagen. */
+export async function fetchTmdbMovieArt(tmdbId: number): Promise<{ poster: string; thumb: string } | null> {
+  const movie = await tmdbFetch<TmdbMovie>(`/movie/${tmdbId}`);
+  if (!movie) return null;
+  return { poster: tmdbImage(movie.poster_path, 'w500'), thumb: tmdbImage(movie.backdrop_path, 'w780') };
+}
+
 /**
  * Score TMDB (0-100) de una película, sin el resto del detalle. Se usa para
  * refrescar `rating_tmdb` en la ficha sin pedir credits/images/videos.

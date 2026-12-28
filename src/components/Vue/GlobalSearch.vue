@@ -8,6 +8,8 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { groupResults, type SearchResult, type SearchSectionKey } from '../../utils/search';
 import IconSearch from '../Icons/IconSearch.vue';
+import FallbackImage from './SteamHeaderImage.vue';
+import { imageSources } from '../../utils/mediaImages';
 import IconRepeat from '../Icons/IconRepeat.vue';
 
 const isOpen = ref(false);
@@ -266,8 +268,9 @@ onBeforeUnmount(() => {
                 @click="navigateTo(r)"
               >
                 <div class="shrink-0 w-9 h-9 rounded-md overflow-hidden bg-surface-3 flex items-center justify-center">
-                  <img v-if="r.image" :src="r.image" alt="" class="w-full h-full object-cover" loading="lazy" />
-                  <IconSearch v-else :size="14" class="text-text-muted" />
+                  <FallbackImage :sources="imageSources(r.image)" class="w-full h-full object-cover" loading="lazy">
+                    <template #fallback><IconSearch :size="14" class="text-text-muted" /></template>
+                  </FallbackImage>
                 </div>
                 <div class="min-w-0 flex-1">
                   <p class="text-sm text-text-primary truncate">{{ r.title }}</p>

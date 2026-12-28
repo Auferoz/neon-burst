@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Imagen decorativa con cadena de respaldo: si una fuente da error pasa a la
+ * Imagen (decorativa salvo que reciba `alt`) con cadena de respaldo: si una fuente da error pasa a la
  * siguiente, y cuando se acaban renderiza el slot `fallback`. Las fuentes salen
- * de `steamHeaderCandidates()`. Los atributos (class, loading…) van al <img>.
+ * de `steamHeaderCandidates()` en Steam y de `imageSources()` en películas y series. Los atributos (class, loading…) van al <img>.
  */
 import { ref, watch } from 'vue';
 

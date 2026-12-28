@@ -8,9 +8,10 @@
 
 import { env } from 'cloudflare:workers';
 import {
-  fetchTmdbShowById, fetchTmdbShowBySlug, fetchTmdbTvEnglishTitle, fetchTmdbTvScore,
+  fetchTmdbShowBasic, fetchTmdbShowById, fetchTmdbShowBySlug, fetchTmdbTvEnglishTitle, fetchTmdbTvScore,
   TMDB_SOURCE, type TmdbShowBasic,
 } from './tmdbSeries';
+import { traktImage } from '../utils/mediaImages';
 import { seriesSlugCandidates } from '../utils/mediaQuery';
 import { fetchImdbRating } from './omdb';
 
@@ -40,11 +41,6 @@ interface TraktShow {
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-function traktImage(url?: string): string {
-  if (!url) return '';
-  return url.startsWith('http') ? url : `https://${url}`;
-}
-
 async function fetchShowInfo(slug: string): Promise<TraktShow | null> {
   try {
     const res = await fetch(`${TRAKT_API_URL}/shows/${slug}?extended=full`, {
@@ -58,6 +54,28 @@ async function fetchShowInfo(slug: string): Promise<TraktShow | null> {
   } catch (e) {
     console.error(`[series] fetchShowInfo ${slug} error:`, e);
     return null;
+  }
+}
+
+/**
+ * Completa desde TMDB el póster y el fondo de una serie que quedó sin imagen:
+ * Trakt ya no sirve las suyas. Best-effort: nunca bloquea el alta ni el sync.
+ */
+async function fillMissingArt(db: D1Database, slug: string): Promise<void> {
+  try {
+    const row = await db.prepare(
+      `SELECT tmdb_id FROM series_cache
+       WHERE trakt_slug = ? AND tmdb_id IS NOT NULL AND (poster IS NULL OR poster = '')`
+    ).bind(slug).first<{ tmdb_id: number }>();
+    const show = row && await fetchTmdbShowBasic(row.tmdb_id);
+    if (!show) return;
+    await db.prepare(
+      `UPDATE series_cache SET
+        poster = COALESCE(NULLIF(poster, ''), ?), thumb = COALESCE(NULLIF(thumb, ''), ?)
+       WHERE trakt_slug = ?`
+    ).bind(show.poster, show.thumb, slug).run();
+  } catch (e) {
+    console.error(`[series] fillMissingArt ${slug} failed:`, e);
   }
 }
 
@@ -83,8 +101,10 @@ async function upsertShowBasic(db: D1Database, slug: string, row: {
       trakt_id=excluded.trakt_id, tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id,
       title=excluded.title, year=excluded.year, overview=excluded.overview,
       rating=excluded.rating, genres=excluded.genres, network=excluded.network,
-      status=excluded.status, runtime=excluded.runtime, poster=excluded.poster,
-      thumb=excluded.thumb, data_source=excluded.data_source, updated_at=excluded.updated_at`
+      status=excluded.status, runtime=excluded.runtime,
+      poster=COALESCE(NULLIF(excluded.poster, ''), series_cache.poster),
+      thumb=COALESCE(NULLIF(excluded.thumb, ''), series_cache.thumb),
+      data_source=excluded.data_source, updated_at=excluded.updated_at`
   ).bind(
     slug, row.trakt_id, row.tmdb_id, row.imdb_id,
     row.title, row.year, row.overview, row.rating,
@@ -176,6 +196,7 @@ export async function syncSingleShow(db: D1Database, slug: string): Promise<bool
       thumb: traktImage(show.images?.fanart?.[0] || show.images?.thumb?.[0]),
       data_source: 'trakt',
     });
+    await fillMissingArt(db, slug);
     return true;
   }
 
@@ -258,8 +279,10 @@ export async function syncSeries(db: D1Database): Promise<{ synced: number; erro
           trakt_id=excluded.trakt_id, tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id,
           title=excluded.title, year=excluded.year, overview=excluded.overview,
           rating=excluded.rating, genres=excluded.genres, network=excluded.network,
-          status=excluded.status, runtime=excluded.runtime, poster=excluded.poster,
-          thumb=excluded.thumb, updated_at=excluded.updated_at`
+          status=excluded.status, runtime=excluded.runtime,
+          poster=COALESCE(NULLIF(excluded.poster, ''), series_cache.poster),
+          thumb=COALESCE(NULLIF(excluded.thumb, ''), series_cache.thumb),
+          updated_at=excluded.updated_at`
       ).bind(
         row.trakt_slug, show.ids.trakt, show.ids.tmdb || null, show.ids.imdb || '',
         show.title, show.year || null, show.overview || '',
@@ -267,6 +290,7 @@ export async function syncSeries(db: D1Database): Promise<{ synced: number; erro
         show.genres?.join(', ') || '', show.network || '', show.status || '',
         show.runtime || 0, poster, thumb,
       ).run();
+      await fillMissingArt(db, row.trakt_slug);
       synced++;
     } catch { errors++; }
   }

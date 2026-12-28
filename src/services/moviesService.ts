@@ -5,6 +5,7 @@
 import { env } from 'cloudflare:workers';
 import { fetchTmdbEnglishTitle, fetchTmdbMovieDetail, fetchTmdbScore, lookupTmdbMovieId, resolveTmdbMovieIdByImdb, TMDB_SOURCE } from './tmdbMovies';
 import { parseMediaQuery } from '../utils/mediaQuery';
+import { blankDeadImages, fillHeadshots, fillImages, liveImage, traktImage } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores, validateRatingPersonal } from './movieScores';
 
@@ -20,11 +21,6 @@ function getTraktHeaders(): Record<string, string> {
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-function traktImage(url?: string): string {
-  if (!url) return '';
-  return url.startsWith('http') ? url : `https://${url}`;
-}
 
 // ── Interfaces ──
 
@@ -601,9 +597,9 @@ function rowToMovieDetail(row: Record<string, unknown>, ratingPersonal: number |
   let videos: Video[] = [];
   let images: MovieImages = { poster: [], fanart: [], thumb: [], banner: [], logo: [], clearart: [] };
 
-  try { cast = JSON.parse((row.cast_json as string) || '[]'); } catch { /* */ }
+  try { cast = JSON.parse(blankDeadImages((row.cast_json as string) || '[]')); } catch { /* */ }
   try { videos = JSON.parse((row.videos_json as string) || '[]'); } catch { /* */ }
-  try { images = JSON.parse((row.images_json as string) || '{}'); } catch { /* */ }
+  try { images = JSON.parse(blankDeadImages((row.images_json as string) || '{}')); } catch { /* */ }
 
   return {
     trakt_id: row.trakt_id as number,
@@ -616,16 +612,16 @@ function rowToMovieDetail(row: Record<string, unknown>, ratingPersonal: number |
     genres: (row.genres as string) || '',
     overview: (row.overview as string) || '',
     rating: (row.rating as number) || 0,
-    poster: (row.poster as string) || '',
-    thumb: (row.thumb as string) || '',
+    poster: liveImage(row.poster as string),
+    thumb: liveImage(row.thumb as string),
     tagline: (row.tagline as string) || '',
     certification: (row.certification as string) || '',
     country: (row.country as string) || '',
     language: (row.language as string) || '',
     trailer: (row.trailer as string) || '',
     homepage: (row.homepage as string) || '',
-    fanart: (row.fanart as string) || '',
-    logo: (row.logo as string) || '',
+    fanart: liveImage(row.fanart as string),
+    logo: liveImage(row.logo as string),
     cast,
     videos,
     images,
@@ -700,23 +696,25 @@ async function fetchMovieDetail(db: D1Database, traktId: number, tmdbId: number,
   await sleep(300);
 
   // 2. Fetch cast
-  const cast = await fetchTraktMoviePeople(movie.ids.slug);
+  const traktCast = await fetchTraktMoviePeople(movie.ids.slug);
   await sleep(300);
 
   // 3. Fetch TMDB videos
   const videos = await fetchTmdbVideos(tmdbId);
 
-  // Extract images
-  const images: MovieImages = {
-    poster: (movie.images?.poster || []).map(traktImage),
-    fanart: (movie.images?.fanart || []).map(traktImage),
-    thumb: (movie.images?.thumb || []).map(traktImage),
-    banner: (movie.images?.banner || []).map(traktImage),
-    logo: (movie.images?.logo || []).map(traktImage),
-    clearart: (movie.images?.clearart || []).map(traktImage),
-  };
+  // Trakt ya no sirve imágenes: sus datos se guardan igual y las fotos salen de TMDB
+  const art = tmdbId ? await fetchTmdbMovieDetail(tmdbId) : null;
+  const cast = fillHeadshots(traktCast, art?.cast);
+  const images: MovieImages = fillImages({
+    poster: (movie.images?.poster || []).map(traktImage).filter(Boolean),
+    fanart: (movie.images?.fanart || []).map(traktImage).filter(Boolean),
+    thumb: (movie.images?.thumb || []).map(traktImage).filter(Boolean),
+    banner: (movie.images?.banner || []).map(traktImage).filter(Boolean),
+    logo: (movie.images?.logo || []).map(traktImage).filter(Boolean),
+    clearart: (movie.images?.clearart || []).map(traktImage).filter(Boolean),
+  }, art?.images);
 
-  const fanart = images.fanart[0] || '';
+  const fanart = images.fanart[0] || art?.fanart || '';
   const logo = images.logo[0] || '';
 
   // Extract trailer YouTube ID from URL

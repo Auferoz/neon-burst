@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { textClass, tmdbImdbBand, averageScore } from '../../utils/ratingBands';
+import { imageSources } from '../../utils/mediaImages';
+import FallbackImage from './SteamHeaderImage.vue';
 
 interface SeriesEntry {
   id: number;
@@ -27,7 +29,9 @@ const props = defineProps<{
   series: SeriesEntry;
 }>();
 
-const displayPoster = props.series.season_poster || props.series.poster;
+// Póster de la temporada y, si falta o falla, el de la serie
+const posterSources = computed(() => imageSources(props.series.season_poster, props.series.poster));
+const backgroundSources = computed(() => imageSources(props.series.thumb, ...posterSources.value));
 
 // Un único badge de promedio en vez de tres scores por separado (TMDB, IMDb,
 // Mi score): promedia los que existan e ignora los que faltan.
@@ -48,13 +52,6 @@ const avgLabel = computed(() => `Promedio: ${avgScore.value} de 100 (${avgSource
 const genres = props.series.genres
   ? props.series.genres.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3)
   : [];
-
-function onPosterError(e: Event) {
-  const img = e.target as HTMLImageElement;
-  img.style.display = 'none';
-  const placeholder = img.nextElementSibling as HTMLElement;
-  if (placeholder) placeholder.style.display = 'flex';
-}
 </script>
 
 <template>
@@ -63,61 +60,39 @@ function onPosterError(e: Event) {
     class="group relative border border-border-default rounded-xl overflow-hidden transition-all duration-200 hover:border-border-hover h-full flex flex-col cursor-pointer"
   >
     <!-- Thumb/poster background (decorative) -->
-    <div
-      v-if="series.thumb"
-      class="absolute inset-0 z-0"
-      aria-hidden="true"
-    >
-      <img
-        :src="series.thumb"
-        alt=""
+    <div class="absolute inset-0 z-0 bg-surface-1" aria-hidden="true">
+      <FallbackImage
+        :sources="backgroundSources"
         class="w-full h-full object-cover object-top scale-105 group-hover:opacity-30 group-hover:blur-sm transition-all duration-300"
         loading="lazy"
       />
-      <div class="absolute inset-0 bg-linear-to-t from-surface-0 via-surface-0/95 to-surface-0/92" />
+      <div v-if="backgroundSources.length" class="absolute inset-0 bg-linear-to-t from-surface-0 via-surface-0/95 to-surface-0/92" />
     </div>
-    <div
-      v-else-if="displayPoster"
-      class="absolute inset-0 z-0"
-      aria-hidden="true"
-    >
-      <img
-        :src="displayPoster"
-        alt=""
-        class="w-full h-full object-cover scale-150 blur-md opacity-40"
-        loading="lazy"
-      />
-      <div class="absolute inset-0 bg-linear-to-t from-surface-0 via-surface-0/95 to-surface-0/92" />
-    </div>
-    <div
-      v-else
-      class="absolute inset-0 z-0 bg-surface-1"
-      aria-hidden="true"
-    />
 
     <div class="relative z-10 flex gap-4 p-2 flex-1">
       <!-- Poster -->
       <div class="shrink-0">
-        <img
-          v-if="displayPoster"
-          :src="displayPoster"
+        <FallbackImage
+          :sources="posterSources"
           :alt="`Poster de ${series.title || series.trakt_slug} T${series.season_number}`"
-          @error="onPosterError"
           class="w-20 sm:w-24 rounded-lg object-cover aspect-[2/3] bg-surface-3"
           :style="{ viewTransitionName: `series-poster-${series.trakt_slug}` }"
           loading="lazy"
           width="96"
           height="144"
-        />
-        <div
-          :style="displayPoster ? 'display:none' : ''"
-          class="w-20 sm:w-24 rounded-lg aspect-[2/3] bg-surface-3 flex items-center justify-center text-text-secondary/50"
-          aria-hidden="true"
         >
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" /><line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" /><line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" /><line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" /><line x1="17" y1="17" x2="22" y2="17" />
-          </svg>
-        </div>
+          <template #fallback>
+            <div
+              class="w-20 sm:w-24 rounded-lg aspect-[2/3] bg-surface-3 flex flex-col items-center justify-center gap-2 text-text-secondary"
+              aria-hidden="true"
+            >
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" /><line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" /><line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" /><line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" /><line x1="17" y1="17" x2="22" y2="17" />
+              </svg>
+              <span class="text-[10px]">Sin imagen</span>
+            </div>
+          </template>
+        </FallbackImage>
       </div>
 
       <!-- Info -->

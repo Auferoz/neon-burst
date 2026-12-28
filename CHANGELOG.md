@@ -6,6 +6,12 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.24.1 — 2026-12-28
+- Películas y series: las tarjetas sin póster disponible muestran un recuadro "Sin imagen" en vez de quedar vacías. Trakt dejó de servir sus imágenes, y por eso casi todas estaban rotas
+- Series: si falla el póster de la temporada, la tarjeta usa el de la serie
+- Fichas y buscador: ya no aparecen imágenes rotas en el póster, el fondo, el reparto ni los episodios
+- Los próximos syncs no guardan imágenes caídas ni borran las que ya funcionan: si Trakt no trae imagen, se usa la de TMDB
+
 ## 1.24.0 — 2026-12-27
 - Series: al agregar una serie ahora puedes pegar su URL de TMDB o su id, y se busca directo por ese id en vez de por título. El slug y la URL de Trakt siguen funcionando
 - Series: si la serie ya estaba registrada, la temporada nueva se suma a la misma ficha aunque la agregues con un link distinto

@@ -20,6 +20,8 @@ Neon Burst is a personal entertainment tracker/catalog built with Astro 6, Vue 3
 - `npm run fetch-movie-scores:remote` — Idem contra D1 remoto (usa `--command`, ver Migraciones)
 - `npm run fetch-series-scores` — Fetch TMDB + IMDb (OMDb) scores para series y actualiza D1 local
 - `npm run fetch-series-scores:remote` — Idem contra D1 remoto (usa `--command`, ver Migraciones)
+- `npm run repair-images` — Reemplaza por las de TMDB las URLs de imagen muertas de Trakt en `movies_cache`/`series_cache` (póster, fondo, logo, reparto, temporadas y episodios) y rellena pósters vacíos. **Sin `--apply` solo simula** y deja un CSV en `db/image-repair/`; con `-- --apply` exporta un respaldo de las dos tablas y recién ahí escribe
+- `npm run repair-images:remote` — Idem contra D1 remoto (`-- --apply` para escribir)
 - `npm run sync-steam` — Sync completo de la biblioteca de Steam **desde la PC** (tienda + póster + HowLongToBeat) contra D1 local; `--appids=1,2` para unos pocos. Tarda ~15 min para ~290 juegos por el límite de la tienda. Necesita `npm run db:migrate` al día (usa las columnas de `0002`)
 - `npm run sync-steam:remote` — Idem, escribiendo en D1 remoto (vía `--command`)
 - `npm run sync-movies` — Sync movies from Trakt locally
@@ -43,6 +45,7 @@ helpers used by `db/fetch-movie-scores.js` and `db/fetch-series-scores.js`, and
 `src/utils/hltb.ts` (HLTB short time format and the nulls-last sort of the Steam library cards),
 `src/utils/wishlist.ts` ("Por comprar": Steam URL/appid parsing, IGDB → Steam appid, CLP prices, summary, sort, store-search pick and pasted-list parsing),
 `db/steamSyncUtils.js` (Steam store/HLTB mappers and the never-overwrite-with-empty upsert), and
+`src/utils/mediaImages.ts` and `db/imageRepairUtils.js` (dead Trakt images: detection, TMDB fill, repair plan and its SQL), and
 `db/sqlDumpSplit.js`, which `db/sync-local.js` uses to split rows over local D1's ~100 KB
 statement limit into an INSERT plus chunked UPDATEs), so it can run in
 plain Node without the Astro/Cloudflare toolchain. Its config (`vitest.config.ts`) is
@@ -522,7 +525,7 @@ sube el resultado por `PUT /api/manga/cache/[anilistId]`.
 
 ### External APIs
 
-- **Trakt API** — Movies and series data, cast, seasons/episodes. All images come from Trakt (poster, fanart, thumb, headshots). Uses `?extended=full` for images.
+- **Trakt API** — Movies and series data, cast, seasons/episodes. Its image host (`media.trakt.tv`) is dead, so images come from TMDB (see "Imágenes de Trakt caídas").
 - **Steam API** — Steam library and game details (`appdetails` de la tienda: ~200 pedidos cada 5 min, después 429)
 - **HowLongToBeat** — Sin API oficial: `db/sync-steam.js` usa la del propio sitio (`GET /api/search/site/init` → token, `POST /api/search/site` con `x-auth-token`). **Solo funciona desde la PC**: el token queda atado a la huella de quien lo pidió y desde Cloudflare Workers la búsqueda da `403 "invalid fingerprint"` (probado 2026-09-29). HLTB **renombra estas rutas cada tanto** (era `/api/finder` hasta 2026, y por eso `hltb_*` estuvo vacío en los 288 juegos): si el script avisa que falló el token, sacar las rutas nuevas de la pestaña Network de howlongtobeat.com. Librerías de terceros como `ckatzorke/howlongtobeat` están abandonadas
 - **IGDB (via Twitch OAuth)** — Upcoming games with community interest metrics
@@ -542,6 +545,21 @@ sube el resultado por `PUT /api/manga/cache/[anilistId]`.
   User-Agent) y **403 desde el navegador** (rechaza cualquier `Origin` que no sea el suyo); solo
   anda desde una PC. Además su dato solo sirve para manga japonés: en manhwa refleja las
   traducciones al inglés, muy por detrás de lo que se lee. No reintentar sin una fuente nueva
+
+### Imágenes de Trakt caídas
+
+`media.trakt.tv` responde **404 a todo** (medido 2026-12-28: 1114 de 1114 URLs distintas del
+catálogo). `src/utils/mediaImages.ts` trata ese host como "sin imagen":
+
+- `traktImage()` devuelve `''`, así que ningún sync ni alta vuelve a guardar esas URLs
+- Los upserts de `poster`/`thumb` conservan la imagen guardada si la nueva viene vacía
+  (`COALESCE(NULLIF(excluded.poster, ''), ...)`), y `fillMissingArt()` completa desde TMDB
+- El detalle que viene de Trakt completa fondo, logo, reparto y episodios con los de TMDB
+- Las fichas vacían al leer las URLs muertas que sigan guardadas (`blankDeadImages()`)
+
+Los datos ya guardados se reparan con `npm run repair-images`. Si Trakt vuelve a servir
+imágenes en ese host, quitarlo de `mediaImages.ts` y de `db/imageRepairUtils.js` (duplicado a
+propósito: los scripts de `db/` no importan de `src/`).
 
 ### Fallback temporal a TMDB (series y películas)
 
@@ -747,6 +765,6 @@ solo exista en local se pierde.
 - **Date format**: DD/MM/YYYY (Spanish convention)
 - **SQL**: Prepared statements with `.bind()` for all D1 queries (SQL injection prevention)
 - **Caching**: 5-minute `Cache-Control` en endpoints de lectura (`/api/steam`, `/api/next-games`, `/api/movies`, `/api/movies/lists`, `/api/series`); sin caché en endpoints CRUD. Tras un sync manual, los contenedores Vue refetchean con `cache: 'no-store'` para saltarse ese caché de 5 min
-- **Images**: Posters, fanart, thumbs y headshots vienen de Trakt cuando está disponible. En series, si Trakt falla, las imágenes vienen de TMDB (`https://image.tmdb.org/t/p/...`) vía `tmdbSeries.ts`. TMDB también aporta los videos de YouTube.
+- **Images**: Posters, fanart, thumbs, headshots y capturas de episodios vienen de TMDB (`https://image.tmdb.org/t/p/...`); las de Trakt están caídas. En las tarjetas, usar `SteamHeaderImage.vue` con `imageSources()` y un slot `fallback`. TMDB también aporta los videos de YouTube.
 - **Astro Transitions**: Uses `ClientRouter` and `view-transition-name` for smooth navigation
 - **Accessibility**: Skip link, semantic HTML, ARIA labels, focus outlines, reduced motion support

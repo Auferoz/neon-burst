@@ -1,7 +1,7 @@
 {
   "name": "neon-burst",
   "type": "module",
-  "version": "1.24.0",
+  "version": "1.24.1",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -33,7 +33,9 @@
     "seed-streaming": "node db/seed-streaming.js",
     "seed-streaming:remote": "node db/seed-streaming.js --remote",
     "backfill-library": "node --env-file=.env db/backfill-library.js",
-    "backfill-library:remote": "node --env-file=.env db/backfill-library.js --remote"
+    "backfill-library:remote": "node --env-file=.env db/backfill-library.js --remote",
+    "repair-images": "node --env-file=.env db/repair-images.js",
+    "repair-images:remote": "node --env-file=.env db/repair-images.js --remote"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^13.1.2",

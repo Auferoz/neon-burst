@@ -49,3 +49,4 @@ db/backup-deferred.sql
 db/backup-games-*.sql
 db/remote-dump.sql
 db/ratings.sql
+db/image-repair/
