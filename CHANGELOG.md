@@ -6,6 +6,12 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.25.0 — 2026-12-28
+- Seguridad: agregar, editar o borrar cualquier dato del sitio ahora pide el PIN (el mismo de Streaming, TodoList y Manga). Antes cualquiera podía hacerlo sin clave. Ver el sitio sigue siendo libre
+- El PIN se pide en una ventana al guardar, sin perder lo escrito, y vale por 8 horas en ese navegador
+- La app NeonBurst para Windows puede agregar, editar y borrar juegos con su propia clave
+- Juegos: si falla el guardado de una edición, el historial de fechas ya no se pierde; y si dos fechas se repiten, el mensaje lo dice en vez de culpar al título
+
 ## 1.24.1 — 2026-12-28
 - Películas y series: las tarjetas sin póster disponible muestran un recuadro "Sin imagen" en vez de quedar vacías. Trakt dejó de servir sus imágenes, y por eso casi todas estaban rotas
 - Series: si falla el póster de la temporada, la tarjeta usa el de la serie

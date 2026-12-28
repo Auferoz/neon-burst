@@ -44,6 +44,7 @@ helpers used by `db/fetch-movie-scores.js` and `db/fetch-series-scores.js`, and
 `src/utils/steamGameDetail.ts` (Steam achievements + store extras mappers for the game modal),
 `src/utils/hltb.ts` (HLTB short time format and the nulls-last sort of the Steam library cards),
 `src/utils/wishlist.ts` ("Por comprar": Steam URL/appid parsing, IGDB → Steam appid, CLP prices, summary, sort, store-search pick and pasted-list parsing),
+`src/utils/writeGuard.ts` / `src/utils/pinFetch.ts` (who may write, and the PIN retry),
 `db/steamSyncUtils.js` (Steam store/HLTB mappers and the never-overwrite-with-empty upsert), and
 `src/utils/mediaImages.ts` and `db/imageRepairUtils.js` (dead Trakt images: detection, TMDB fill, repair plan and its SQL), and
 `db/sqlDumpSplit.js`, which `db/sync-local.js` uses to split rows over local D1's ~100 KB
@@ -133,6 +134,7 @@ public/
 | `SeriesEditButton.vue` | Envuelve `EditButton` (accent `indigo`) + `SeriesEntriesModal`, en la ficha de la serie |
 | `SeriesEntriesModal.vue` | Modal de edición de la ficha: "Mi score" (uno por serie) + overrides manuales de "TMDB"/"IMDb" (`PUT /api/series/score/[slug]`, solo manda los campos que cambiaron) + una fila por temporada registrada en `series_watched`, cada una editable y borrable (`PUT`/`DELETE /api/series/[id]`). Recarga al guardar; si se borra la última temporada, redirige a `/ListSeries` |
 | `SyncButton.vue` | Botón de sync manual reutilizable (Movies/Series/Next Games) |
+| `PinDialog.vue` | Ventana del PIN que aparece cuando una escritura responde 403 `pin_required`. Montada una vez en `Layout.astro`; la abre `pinFetch()` (`src/utils/pinFetch.ts`), que repite la petición al desbloquear |
 | `MangaMain.vue` | Manga container: filtros (tipo, estado, formato, género, búsqueda), stats, botón Agregar (alta únicamente: editar vive en la ficha) |
 | `MangaCard.vue` | Tarjeta de manga: portada, badge de tipo (Manga/Manhwa/Manhua), estado, progreso `cap/total`, un único badge de **promedio** (`averageScore()` de `average_score` de AniList y `rating_personal`, coloreado con `tmdbImdbBand`, igual que `MoviesCard.vue`) (sin botón de editar: eso vive en la ficha) |
 | `MangaFormModal.vue` | Alta/edición de manga. Lookup a AniList (URL o id) → previsualización → confirmar, mismo flujo que `MoviesFormModal.vue`, pero acá el `fetch` a AniList lo hace el propio navegador (`fetchAnilistPreview`/`fetchAnilistMedia` de `anilist.ts`): el servidor solo confirma con `/api/manga/lookup?id=` si ya está agregado. En modo edición suma un botón "Eliminar" con confirmación dentro del propio modal (no `window.confirm`); emite `deleted` |
@@ -249,6 +251,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/series/score/[slug]` | PUT | Mismo body y semántica que `/api/movies/score/[tmdbId]`, keyed por `trakt_slug` (`rating_personal` es una fila por serie, no por temporada) |
 | `/api/streaming/unlock` | POST | `{ pin }` → valida el PIN y emite la cookie de sesión |
 | `/api/streaming/lock` | POST | Borra la cookie de sesión de streaming |
+| `/api/app/session` | GET | La app de Windows comprueba su clave sin cambiar nada: 200 si `Authorization: Bearer <APP_KEY>` es válida, 403 si no |
 | `/api/series/detail/[slug]` | GET | Series full detail (on-demand fetch) |
 | `/api/steam/[appid]` | GET | Detalle en vivo de un juego de la biblioteca (404 si no está en `steam_cache`): `{ achievements, store }`, ambos `null` si Steam no los da. Pide en paralelo `GetPlayerAchievements` (400 "no stats" = sin logros), `GetSchemaForGame`, `GetGlobalAchievementPercentagesForApp`, `IPlayerService/GetGameAchievements/v1` (sin documentar, pero es la única que trae la descripción de los logros **ocultos**; las otras dos los devuelven vacíos) y `appdetails`; el mapeo puro vive en `src/utils/steamGameDetail.ts`. Requiere el perfil de Steam con "Detalles del juego" públicos. `private, max-age=120` |
 | `/api/steam/raffle-lists` | GET, POST | Listas del sorteo `{ id, name, appids[] }[]` / alta `{ name, appids? }` (1-60 caracteres; 409 si el nombre ya existe, sin distinguir mayúsculas). Con `appids` la crea ya llena; solo se guardan los que están en `steam_cache` (filtrado en SQL, de a 90 por sentencia por el límite de 100 parámetros de D1) |
@@ -449,6 +452,17 @@ siguiente) con `{ "error": "Sesión requerida" }`. Para desarrollar Todo en loca
 falta `STREAMING_PIN` y `STREAMING_SESSION_SECRET` en `.dev.vars` o `.env` (ver
 "Environment Variables"); sin esas dos variables, `/myTodoist` se queda en el gate del PIN
 para siempre, incluso con el PIN correcto.
+
+**Toda escritura pide sesión (desde 1.25.0).** `src/middleware.ts` rechaza con 403 y
+`{ code: 'pin_required' }` cualquier método que no sea GET/HEAD/OPTIONS sin la cookie del PIN,
+salvo `/api/streaming/unlock` y `/lock`. Va por método y no por prefijo de ruta para que una URL
+codificada raro no lo esquive (`isWrite()` en `src/utils/writeGuard.ts`, testeado). Reglas:
+- Todo `fetch` del navegador que escriba usa **`pinFetch()`**, no `fetch()`: así aparece el PIN
+- Un endpoint nuevo que escriba **no puede ser GET**, o queda abierto
+- Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games` y
+  `/api/games/[id]` (`appKeyCovers()`). Es la clave de la app NeonBurst de Windows; al darle más
+  secciones hay que ampliar esa función. Las peticiones de la app llevan siempre
+  `Content-Type: application/json`: sin él, Astro las rechaza como formulario de otro origen
 
 **Ojo con el 401 en POST:** el dev server de Astro con el adaptador de Cloudflare convierte
 cualquier respuesta 401 a un POST en un `500 fetch failed` al reenviarla por el proxy de
@@ -723,10 +737,12 @@ Required in `.env` locally and as Cloudflare secrets for the worker:
 - `OMDB_API_KEY` — OMDb API key, para `rating_imdb` (en `.env` local **y** `wrangler secret put OMDB_API_KEY` para el worker; sin ella, `rating_imdb` se deja en `NULL` sin bloquear nada)
 - `CRON_SECRET` — Authenticates cron/sync requests
 - `STREAMING_PIN` — PIN de 6 dígitos que abre `/streaming` **y** `/myTodoist` (misma
-  sesión). En local, sin esta variable (en `.dev.vars` o `.env`) ninguna de las dos
+  sesión) y permite guardar cambios en todo el sitio. En local, sin esta variable (en `.dev.vars` o `.env`) ninguna de las dos
   páginas se puede desbloquear
 - `STREAMING_SESSION_SECRET` — Clave HMAC que firma la cookie de sesión compartida de
   Streaming/Todo. Igual que la de arriba, hace falta en local para desarrollar Todo
+- `APP_KEY` — Clave de la app NeonBurst de Windows (`npx wrangler secret put APP_KEY`; la genera la
+  app). Mínimo 32 caracteres; vacía o más corta equivale a no aceptar ninguna
 - `STEAM_SYNC_URL` / `NEXT_GAMES_SYNC_URL` / `MOVIES_SYNC_URL` / `SERIES_SYNC_URL` — Remote worker sync endpoint URLs (las cuatro se leen en build time por `integrations/cloudflare-cron.ts` y quedan inlineadas en el handler `scheduled`; si faltan al buildear, el cron apunta a URLs vacías)
 
 ### DB Sync Scripts (Windows Shell Notes)

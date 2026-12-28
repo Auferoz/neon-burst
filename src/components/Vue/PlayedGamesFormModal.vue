@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 
 interface DateEntry {
   year: number | '';
@@ -190,7 +191,7 @@ async function save() {
     const url = isEdit.value ? `/api/games/${form.value.id}` : '/api/games';
     const method = isEdit.value ? 'PUT' : 'POST';
 
-    const res = await fetch(url, {
+    const res = await pinFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

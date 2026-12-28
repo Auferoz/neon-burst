@@ -3,6 +3,7 @@ import '../styles/global.css'
 import { ClientRouter } from 'astro:transitions';
 import FloatingNav from '../components/Astro/FloatingNav.astro';
 import GlobalSearch from '../components/Vue/GlobalSearch.vue';
+import PinDialog from '../components/Vue/PinDialog.vue';
 
 interface Props {
 	/** Solo el nombre de la página; el del sitio lo agrega el Layout. */
@@ -64,6 +65,7 @@ const pageTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
 
 		{!hideMenu && <FloatingNav currentPath={currentPath} />}
 		{!hideMenu && <GlobalSearch client:idle />}
+		<PinDialog client:idle />
 
 	</body>
 </html>

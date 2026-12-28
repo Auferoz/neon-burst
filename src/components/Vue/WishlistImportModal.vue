@@ -6,6 +6,7 @@
  * (`/api/wishlist/bulk`). Mismo flujo que `LibraryImportModal.vue`.
  */
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import { formatClp, parseWishlistLines, type WishlistPrice } from '../../utils/wishlist';
 
 const props = defineProps<{ open: boolean }>();
@@ -115,7 +116,7 @@ async function saveSelected() {
       image: r.image,
       release_label: r.release_label,
     }));
-    const res = await fetch('/api/wishlist/bulk', {
+    const res = await pinFetch('/api/wishlist/bulk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ games }),

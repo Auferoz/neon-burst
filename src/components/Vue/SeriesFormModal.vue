@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import { SERIES_STATUS_OPTIONS } from '../../utils/seriesFormOptions';
 
 interface SeriesFormData {
@@ -86,7 +87,7 @@ async function save() {
     const url = isEdit.value ? `/api/series/${form.value.id}` : '/api/series';
     const method = isEdit.value ? 'PUT' : 'POST';
 
-    const res = await fetch(url, {
+    const res = await pinFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

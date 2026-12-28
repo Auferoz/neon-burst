@@ -1,26 +1,37 @@
 /**
- * Guards /api/todo/** and /api/manga/** behind the same PIN session as
- * /streaming. Every other route passes through untouched.
+ * Who may use the API:
+ * - /api/todo/** and /api/manga/** (reads included): PIN session, same cookie
+ *   as /streaming.
+ * - Any other write: PIN session, or the Windows app's key where it applies.
+ * - Any other read passes through untouched.
  *
  * 403 and not 401 on purpose: the Astro dev server with the Cloudflare
  * adapter turns a 401 on a POST into a 500 when proxying it (see CLAUDE.md).
  */
 import { defineMiddleware } from 'astro:middleware';
+import { env } from 'cloudflare:workers';
 import { SESSION_COOKIE, isValidSessionToken } from './services/streamingAuth';
 import { isPrivateApiPath } from './utils/todo/routeMatch';
+import { PIN_REQUIRED, appKeyCovers, isValidAppKey, isWrite } from './utils/writeGuard';
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const { url, cookies } = context;
+  const { url, cookies, request } = context;
+  const isPrivate = isPrivateApiPath(url.pathname);
 
-  if (!isPrivateApiPath(url.pathname)) return next();
+  if (!isPrivate && !isWrite(request.method, url.pathname)) return next();
 
-  const valid = await isValidSessionToken(cookies.get(SESSION_COOKIE)?.value);
-  if (!valid) {
-    return new Response(JSON.stringify({ error: 'Sesión requerida' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-    });
+  if (appKeyCovers(url.pathname)) {
+    const { APP_KEY } = env as unknown as Record<string, string | undefined>;
+    if (isValidAppKey(request.headers.get('Authorization'), APP_KEY)) return next();
   }
 
-  return next();
+  if (await isValidSessionToken(cookies.get(SESSION_COOKIE)?.value)) return next();
+
+  const body = isPrivate
+    ? { error: 'Sesión requerida' }
+    : { error: 'Hace falta el PIN para guardar cambios', code: PIN_REQUIRED };
+  return new Response(JSON.stringify(body), {
+    status: 403,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
 });

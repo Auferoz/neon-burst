@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 
 interface MoviePreview {
   tmdb_id: number;
@@ -89,7 +90,7 @@ async function save() {
   error.value = '';
 
   try {
-    const res = await fetch('/api/movies', {
+    const res = await pinFetch('/api/movies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

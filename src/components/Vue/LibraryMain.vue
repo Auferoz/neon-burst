@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import LibraryCard from './LibraryCard.vue';
 import LibraryFilters from './LibraryFilters.vue';
 import LibraryFormModal from './LibraryFormModal.vue';
@@ -78,7 +79,7 @@ function openEdit(game: LibraryGame) {
 
 async function removeGame(game: LibraryGame) {
   if (!window.confirm(`Borrar "${game.title}" de ${game.store}?`)) return;
-  const res = await fetch(`/api/library/${game.id}`, { method: 'DELETE' });
+  const res = await pinFetch(`/api/library/${game.id}`, { method: 'DELETE' });
   if (res.ok) {
     games.value = games.value.filter((g) => g.id !== game.id);
   } else {

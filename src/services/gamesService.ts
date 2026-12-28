@@ -53,12 +53,12 @@ export interface GameWithDates extends Game {
   horas_total: number;
 }
 
-export const DUPLICATE_TITLE_MESSAGE = 'Ya existe un juego con ese título (con la misma marca de Demo)';
-
-/** True when a write hit the unique (title, is_demo) index. */
-export function isDuplicateTitleError(e: unknown): boolean {
+/** What to tell the user when a write hit a unique index; null for any other error. */
+export function duplicateMessage(e: unknown): string | null {
   const message = e instanceof Error ? e.message : String(e);
-  return message.includes('UNIQUE constraint failed');
+  if (message.includes('UNIQUE constraint failed: games.')) return 'Ya existe un juego con ese título (con la misma marca de Demo)';
+  if (message.includes('UNIQUE constraint failed: dates_played.')) return 'Hay dos fechas del historial con el mismo año e inicio';
+  return null;
 }
 
 export async function getAllGames(db: D1Database): Promise<GameWithYears[]> {
@@ -184,6 +184,9 @@ export async function updateGame(
     'is_demo', 'is_early_access', 'is_testing',
   ]);
 
+  if (!(await getGameById(db, id))) return null;
+
+  const statements: D1PreparedStatement[] = [];
   const fields: string[] = [];
   const values: unknown[] = [];
 
@@ -207,19 +210,22 @@ export async function updateGame(
   if (fields.length > 0) {
     fields.push("updated_at = datetime('now')");
     values.push(id);
-    await db.prepare(
+    statements.push(db.prepare(
       `UPDATE games SET ${fields.join(', ')} WHERE id = ?`
-    ).bind(...values).run();
+    ).bind(...values));
   }
 
   if (dates_played !== undefined) {
-    await db.prepare('DELETE FROM dates_played WHERE game_id = ?').bind(id).run();
-    for (const d of dates_played) {
-      await db.prepare(
+    statements.push(db.prepare('DELETE FROM dates_played WHERE game_id = ?').bind(id));
+    for (const d of dates_played as Omit<DatePlayed, 'id' | 'game_id'>[]) {
+      statements.push(db.prepare(
         'INSERT INTO dates_played (game_id, year, fecha_inicio, fecha_final, horas) VALUES (?, ?, ?, ?, ?)'
-      ).bind(id, d.year, d.fecha_inicio || '', d.fecha_final || '', d.horas || 0).run();
+      ).bind(id, d.year, d.fecha_inicio || '', d.fecha_final || '', d.horas || 0));
     }
   }
+
+  // Todo o nada: si una fecha falla, el historial anterior no se pierde.
+  if (statements.length > 0) await db.batch(statements);
 
   return getGameById(db, id);
 }

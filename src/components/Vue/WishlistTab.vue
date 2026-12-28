@@ -6,6 +6,7 @@
  * `unfeatured` para que la pestaña de lanzamientos se actualice.
  */
 import { ref, computed, onMounted } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import WishlistCard from './WishlistCard.vue';
 import WishlistImportModal from './WishlistImportModal.vue';
 import {
@@ -77,7 +78,7 @@ async function add() {
   adding.value = true;
   addError.value = '';
   try {
-    const res = await fetch('/api/wishlist', {
+    const res = await pinFetch('/api/wishlist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ q }),
@@ -98,7 +99,7 @@ async function add() {
 async function remove(item: WishlistItem) {
   busyId.value = item.id;
   try {
-    const res = await fetch(`/api/wishlist/${item.id}`, { method: 'DELETE' });
+    const res = await pinFetch(`/api/wishlist/${item.id}`, { method: 'DELETE' });
     if (!res.ok && res.status !== 404) throw new Error();
     const data = (await res.json().catch(() => ({}))) as { igdb_id?: number | null };
     setItems(items.value.filter(i => i.id !== item.id));

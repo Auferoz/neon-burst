@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import { STORES, OWNED_VIA } from '../../data/stores';
 
 interface LibraryGame {
@@ -126,7 +127,7 @@ async function save() {
 
   try {
     const url = isEdit.value ? `/api/library/${form.value.id}` : '/api/library';
-    const res = await fetch(url, {
+    const res = await pinFetch(url, {
       method: isEdit.value ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

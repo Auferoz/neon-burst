@@ -9,6 +9,7 @@
  */
 
 import { env } from 'cloudflare:workers';
+import { timingSafeEqual } from '../utils/writeGuard';
 
 export const SESSION_COOKIE = 'nb_streaming';
 export const PIN_LENGTH = 6;
@@ -32,21 +33,6 @@ function textBytes(value: string): Uint8Array {
 function toBase64Url(bytes: ArrayBuffer): string {
   const binary = String.fromCharCode(...new Uint8Array(bytes));
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/**
- * Comparación en tiempo constante: recorre siempre la cadena entera para no
- * filtrar por cuánto tarda cuántos caracteres iniciales acertó quien prueba.
- */
-function timingSafeEqual(a: string, b: string): boolean {
-  const aBytes = textBytes(a);
-  const bBytes = textBytes(b);
-  // La longitud sí se filtra, y no importa: el PIN tiene longitud fija conocida.
-  if (aBytes.length !== bBytes.length) return false;
-
-  let diff = 0;
-  for (let i = 0; i < aBytes.length; i++) diff |= aBytes[i]! ^ bBytes[i]!;
-  return diff === 0;
 }
 
 async function getSigningKey(): Promise<CryptoKey> {

@@ -6,6 +6,7 @@
  * animation; the reel only plays it back. Pure rules: src/utils/steamRaffle.ts.
  */
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import {
   availableGenres,
   buildReelSchedule,
@@ -108,7 +109,7 @@ watch(filters, value => {
 // ── Lists ──
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await pinFetch(url, init);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error || `Error ${res.status}`);
   return data as T;

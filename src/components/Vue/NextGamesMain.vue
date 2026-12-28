@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import NextGamesCard from './NextGamesCard.vue';
 import SyncButton from './SyncButton.vue';
 import IconGrid from '../Icons/IconGrid.vue';
@@ -81,7 +82,7 @@ async function toggleFeatured(id: number) {
   featuredIds.value = new Set(featuredIds.value);
 
   try {
-    const res = await fetch('/api/next-games/featured', {
+    const res = await pinFetch('/api/next-games/featured', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ igdb_id: id }),

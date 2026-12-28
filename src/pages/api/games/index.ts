@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { getAllGames, createGame, isDuplicateTitleError, DUPLICATE_TITLE_MESSAGE } from '../../../services/gamesService';
+import { getAllGames, createGame, duplicateMessage } from '../../../services/gamesService';
 
 export const prerender = false;
 
@@ -20,8 +20,9 @@ export const POST: APIRoute = async ({ request }) => {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    if (!isDuplicateTitleError(e)) throw e;
-    return new Response(JSON.stringify({ error: DUPLICATE_TITLE_MESSAGE }), {
+    const error = duplicateMessage(e);
+    if (!error) throw e;
+    return new Response(JSON.stringify({ error }), {
       status: 409,
       headers: { 'Content-Type': 'application/json' },
     });

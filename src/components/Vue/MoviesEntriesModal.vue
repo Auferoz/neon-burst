@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 
 interface MovieWatchedRow {
   watched_id: number;
@@ -84,7 +85,7 @@ async function saveScore() {
       return;
     }
 
-    const res = await fetch(`/api/movies/score/${props.tmdbId}`, {
+    const res = await pinFetch(`/api/movies/score/${props.tmdbId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -104,7 +105,7 @@ async function saveRow(row: EditableRow) {
   row.saving = true;
   row.error = '';
   try {
-    const res = await fetch(`/api/movies/${row.watched_id}`, {
+    const res = await pinFetch(`/api/movies/${row.watched_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -127,7 +128,7 @@ async function deleteRow(row: EditableRow) {
   row.deleting = true;
   row.error = '';
   try {
-    const res = await fetch(`/api/movies/${row.watched_id}`, { method: 'DELETE' });
+    const res = await pinFetch(`/api/movies/${row.watched_id}`, { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || `Error ${res.status}`);

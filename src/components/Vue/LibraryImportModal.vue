@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { pinFetch } from '../../utils/pinFetch';
 import { igdbImage } from '../../utils/igdbImage';
 import { STORES, OWNED_VIA } from '../../data/stores';
 
@@ -160,7 +161,7 @@ async function saveSelected() {
   };
 
   try {
-    const res = await fetch('/api/library/bulk', {
+    const res = await pinFetch('/api/library/bulk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
