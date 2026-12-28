@@ -6,6 +6,11 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.27.0 — 2026-12-28
+- Series: el sitio ahora guarda qué capítulos viste, marcados desde la app NeonBurst para Windows. Con el primero, la temporada queda como `ongoing`; con todos, pasa a `completed`
+- La ficha de cada serie muestra cuántos capítulos llevas de la temporada en curso y marca los vistos
+- Desmarcar capítulos nunca borra una temporada, y el año y la plataforma que edites en el sitio se conservan
+
 ## 1.26.0 — 2026-12-28
 - La app NeonBurst para Windows ahora también puede agregar películas y series: se buscan por título en TMDB y se elige la correcta de una lista
 - Al elegir una serie, la app muestra sus temporadas y cuáles ya están registradas

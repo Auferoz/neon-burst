@@ -251,6 +251,16 @@ CREATE TABLE IF NOT EXISTS series_watched (
 );
 
 CREATE INDEX IF NOT EXISTS idx_series_watched_slug ON series_watched(trakt_slug);
+
+-- Watched episodes, sent by the Windows app; NULL date = watched before it kept them
+CREATE TABLE IF NOT EXISTS series_episodes (
+  trakt_slug TEXT NOT NULL,
+  season_number INTEGER NOT NULL,
+  episode_number INTEGER NOT NULL,
+  watched_on TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (trakt_slug, season_number, episode_number)
+);
 CREATE INDEX IF NOT EXISTS idx_series_watched_year ON series_watched(year_watched);
 
 

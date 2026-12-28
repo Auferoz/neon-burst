@@ -23,9 +23,9 @@ describe('isWrite', () => {
 });
 
 describe('appKeyCovers', () => {
-  it('covers games, and only the lists of movies and series', () => {
-    for (const path of ['/api/games', '/api/games/7', '/api/movies', '/api/series']) expect(appKeyCovers(path)).toBe(true);
-    for (const path of ['/api/movies/7', '/api/series/7', '/api/movies/score/7', '/api/series/score/lupin', '/api/moviesx', '/api/seriesx',
+  it('covers games, adding movies and series, and the episodes', () => {
+    for (const path of ['/api/games', '/api/games/7', '/api/movies', '/api/series', '/api/series/episodes']) expect(appKeyCovers(path)).toBe(true);
+    for (const path of ['/api/movies/7', '/api/series/7', '/api/movies/score/7', '/api/series/score/lupin', '/api/movies/episodes', '/api/series/episodes/1', '/api/moviesx', '/api/seriesx',
       '/api/gamesx', '/api/games/7/x', '/api/games/x', '/api/todo/tasks', '/api/manga/1']) {
       expect(appKeyCovers(path)).toBe(false);
     }

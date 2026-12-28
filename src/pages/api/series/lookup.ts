@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import type { WatchedEpisodeRow } from '../../../services/seriesEpisodes';
 import { fetchTmdbShowPreview } from '../../../services/tmdbSeries';
 import { parseSeriesQuery } from '../../../utils/mediaQuery';
 
@@ -31,8 +32,15 @@ export const GET: APIRoute = async ({ url }) => {
      WHERE c.tmdb_id = ? ORDER BY w.season_number`
   ).bind(parsed.id).all<{ season_number: number }>();
 
+  const episodes = await env.DB.prepare(
+    `SELECT e.season_number, e.episode_number AS number, e.watched_on FROM series_episodes e
+     JOIN series_cache c ON c.trakt_slug = e.trakt_slug
+     WHERE c.tmdb_id = ? ORDER BY e.season_number, e.episode_number`
+  ).bind(parsed.id).all<WatchedEpisodeRow>();
+
   return json({
     ...preview,
     watched_seasons: (results || []).map(r => r.season_number),
+    watched_episodes: episodes.results,
   });
 };

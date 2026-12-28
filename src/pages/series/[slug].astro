@@ -319,6 +319,8 @@ function formatDate(iso: string): string {
 					client:load
 					seasons={series.seasons}
 					watchedSeasons={allWatchedSeasons}
+					watchedEpisodes={series.watched_episodes}
+					ongoingSeasons={series.watched_entries.filter(w => w.status_viewed === 'ongoing').map(w => w.season_number)}
 				/>
 			)}
 		</div>

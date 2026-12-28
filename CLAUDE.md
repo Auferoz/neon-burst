@@ -249,7 +249,8 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/series` | GET, POST | List all series / Create series entry. `trakt_slug` del POST acepta slug o URL de Trakt, o id o URL de TMDB (`parseSeriesQuery`; 400 si es de una película). Con un id reutiliza el slug ya guardado con ese `tmdb_id` o genera uno desde el título en inglés |
 | `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID |
 | `/api/series/search` | GET | Igual que `/api/movies/search`, para series |
-| `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) y `watched_seasons` (las ya registradas) |
+| `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) `watched_seasons` (las ya registradas) y `watched_episodes` |
+| `/api/series/episodes` | PUT | `{ tmdb_id, season_number, year_watched, platform?, episodes: [{ number, watched_on }] }` → deja la temporada con **exactamente** esos episodios (idempotente; `watched_on` null = visto antes de llevar registro). Con el primero crea la temporada `ongoing`, con todos los de TMDB pasa a `completed`; nunca la borra, y `year_watched`/`platform` solo se escriben al crearla. 400 inválido, 404 TMDB no tiene la temporada, 502 TMDB no respondió |
 | `/api/series/sync` | GET | Trigger Trakt series sync (requires auth) |
 | `/api/series/score/[slug]` | PUT | Mismo body y semántica que `/api/movies/score/[tmdbId]`, keyed por `trakt_slug` (`rating_personal` es una fila por serie, no por temporada) |
 | `/api/streaming/unlock` | POST | `{ pin }` → valida el PIN y emite la cookie de sesión |
@@ -313,6 +314,7 @@ y se pierde el lote entero de 50.
 **Series tables**:
 - **series_cache** — Cached series data (trakt_slug PK, poster, thumb, genres, `rating` de Trakt/TMDB 0-10 — se guarda pero **ya no se muestra**, plus detail columns: tagline, certification, cast_json, videos_json, images_json, seasons_json, `season_posters_json` (mapa `{"1":"url"}`), `data_source` (`'trakt' | 'tmdb'`), detail_fetched_at). `rating_tmdb` / `rating_imdb` (0-100, `vote_average * 10` / `imdbRating * 10` vía OMDb) y `ratings_fetched_at` se rellenan al dar de alta la serie (`syncSingleShow`, best-effort, no bloquea el alta) y se refrescan solos si tienen más de 30 días al visitar la ficha (`getSeriesDetail`); ese mismo refresh completa `tmdb_id`/`imdb_id` si faltaban
 - **series_watched** — User's watched entries (trakt_slug + season_number UNIQUE, year_watched, platform, status_viewed)
+- **series_episodes** — Episodios vistos (`0007_series_episodes`; PK trakt_slug + season_number + episode_number, `watched_on` nullable). Los escribe la app de Windows; el estado de la temporada sigue en `series_watched` y sale de `seasonStatus()` (`src/utils/seasonEpisodes.ts`, testeado): una temporada marcada `completed` a mano no se reabre al agregar episodios, solo al desmarcar uno
 - **series_personal** — Score personal 0-100 (`trakt_slug` PK, `rating_personal` NOT NULL). Una fila por serie, no por temporada: todas las temporadas de un mismo show comparten el mismo score. Se edita desde `SeriesEntriesModal.vue` (`PUT /api/series/score/[slug]`)
 
 **Manga tables**:
@@ -346,6 +348,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 `Auth error [code: 10000]` de abajo. Escríbelas idempotentes cuando se pueda
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
+- `0007_series_episodes` crea `series_episodes`. **Va antes que el deploy de 1.27.0**: la ficha de series lee esa tabla.
 - `0006_trakt_posters` suma `poster_trakt` a `movies_cache` y `series_cache`, y `season_posters_trakt_json` a `series_cache`, y copia ahí las URLs de Trakt guardadas (ver "Imágenes de Trakt caídas").
 - `0005_wishlist` crea `wishlist` (copiando los destacados que ya había) y suma `steam_appid` a `next_games_cache`.
 - `0004_games_media` suma `media_json` y `media_fetched_at` a `games` (galería de IGDB de la ficha).
@@ -465,8 +468,8 @@ codificada raro no lo esquive (`isWrite()` en `src/utils/writeGuard.ts`, testead
 - Todo `fetch` del navegador que escriba usa **`pinFetch()`**, no `fetch()`: así aparece el PIN
 - Un endpoint nuevo que escriba **no puede ser GET**, o queda abierto
 - Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games`,
-  `/api/games/[id]`, `/api/movies` y `/api/series` (`appKeyCovers()`): en películas y series la app
-  solo agrega. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
+  `/api/games/[id]`, `/api/movies`, `/api/series` y `/api/series/episodes` (`appKeyCovers()`): en
+  películas y series la app solo agrega, y marca episodios. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
   esa función. Las peticiones de la app llevan siempre
   `Content-Type: application/json`: sin él, Astro las rechaza como formulario de otro origen
 

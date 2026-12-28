@@ -8,6 +8,7 @@ import { fetchTmdbShowDetail, fetchTmdbTvImdbId, fetchTmdbTvScore, resolveTmdbTv
 import { blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, liveImage, traktImage, traktPoster } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores } from './movieScores';
+import { getWatchedEpisodes, type WatchedEpisodeRow } from './seriesEpisodes';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
 
@@ -282,6 +283,7 @@ export interface SeriesDetail {
   images: SeriesImages;
   seasons: Season[];
   watched_entries: SeriesWatchedRow[];
+  watched_episodes: WatchedEpisodeRow[];
   votes: number;
   rating_tmdb: number | null;
   rating_imdb: number | null;
@@ -615,6 +617,7 @@ async function rowToSeriesDetail(db: D1Database, row: Record<string, unknown>, r
     images,
     seasons,
     watched_entries: watched,
+    watched_episodes: await getWatchedEpisodes(db, row.trakt_slug as string),
     votes: (row.votes as number) || 0,
     rating_tmdb: (row.rating_tmdb as number | null) ?? null,
     rating_imdb: (row.rating_imdb as number | null) ?? null,

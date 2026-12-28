@@ -25,7 +25,13 @@ interface Season {
 const props = defineProps<{
   seasons: Season[];
   watchedSeasons: number[];
+  /** Seasons being watched, with the episodes already seen. */
+  watchedEpisodes: { season_number: number; number: number }[];
+  ongoingSeasons: number[];
 }>();
+
+const seen = new Set(props.watchedEpisodes.map(e => `${e.season_number}/${e.number}`));
+const seenCount = (season: number) => props.watchedEpisodes.filter(e => e.season_number === season).length;
 
 const expanded = ref<Set<number>>(new Set());
 
@@ -86,7 +92,13 @@ function ratingColor(r: number): string {
 
             <!-- Watched badge -->
             <span
-              v-if="watchedSeasons.includes(season.number)"
+              v-if="ongoingSeasons.includes(season.number) && seenCount(season.number)"
+              class="text-[9px] font-medium px-1.5 py-0.5 rounded border text-neon-yellow border-neon-yellow/30 bg-neon-yellow/10"
+            >
+              {{ seenCount(season.number) }} de {{ season.episode_count }} vistos
+            </span>
+            <span
+              v-else-if="watchedSeasons.includes(season.number)"
               class="text-[9px] font-medium px-1.5 py-0.5 rounded border text-neon-green border-neon-green/30 bg-neon-green/10"
             >
               Vista
@@ -137,6 +149,13 @@ function ratingColor(r: number): string {
                 <span v-if="ep.runtime">{{ ep.runtime }}m</span>
               </div>
             </div>
+
+            <span
+              v-if="seen.has(`${season.number}/${ep.number}`)"
+              class="shrink-0 text-[9px] font-medium px-1.5 py-0.5 rounded border text-neon-green border-neon-green/30 bg-neon-green/10"
+            >
+              Visto
+            </span>
 
             <!-- Rating -->
             <span
