@@ -9,6 +9,7 @@
 import { env } from 'cloudflare:workers';
 import type { CastMember, MovieImages, Video } from './moviesService';
 import { slugToQuery, type MediaQuery } from '../utils/mediaQuery';
+import { splitTrailingYear, toSearchResults, type TmdbSearchHit, type TmdbSearchRow } from '../utils/tmdbSearch';
 import { tmdbToScore } from './movieScores';
 
 const TMDB_API_URL = 'https://api.themoviedb.org/3';
@@ -249,6 +250,25 @@ export async function lookupTmdbMovieId(query: MediaQuery): Promise<TmdbMovieLoo
 
   const id = data.results?.[0]?.id;
   return id ? { ok: true, id } : { ok: true, id: null };
+}
+
+/**
+ * Películas que coinciden con un título, en el orden de TMDB. Null si no respondió.
+ *
+ * Primero se busca el texto tal cual ("Blade Runner 2049" es un título) y solo
+ * si no hay nada se toma el año final como filtro ("Robin Hood 2018").
+ */
+export async function searchTmdbMovies(term: string): Promise<TmdbSearchHit[] | null> {
+  const search = (title: string, filter = '') => tmdbFetch<{ results?: TmdbSearchRow[] }>(
+    '/search/movie', `&query=${encodeURIComponent(title)}${filter}`
+  );
+
+  let data = await search(term);
+  const split = splitTrailingYear(term);
+  if (data && !data.results?.length && split) {
+    data = await search(split.title, `&primary_release_year=${split.year}`);
+  }
+  return data && toSearchResults(data.results);
 }
 
 /** Lo mínimo para confirmar visualmente que la película resuelta es la correcta. */

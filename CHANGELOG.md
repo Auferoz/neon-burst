@@ -6,6 +6,11 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.26.0 — 2026-12-28
+- La app NeonBurst para Windows ahora también puede agregar películas y series: se buscan por título en TMDB y se elige la correcta de una lista
+- Al elegir una serie, la app muestra sus temporadas y cuáles ya están registradas
+- La clave de la app solo permite agregar películas y series; para editarlas o borrarlas sigue haciendo falta el PIN
+
 ## 1.25.1 — 2026-12-28
 - Películas y series: el póster principal se pide primero a Trakt y, si no carga, se usa el de TMDB. Vale para las tarjetas y para las fichas; el resto de las imágenes sigue viniendo de TMDB
 

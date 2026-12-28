@@ -17,9 +17,12 @@ export function isWrite(method: string, pathname: string): boolean {
   return !SAFE_METHODS.has(method.toUpperCase()) && !OPEN_PATHS.has(pathname);
 }
 
-/** What the Windows app may change with its key. Everything else needs the PIN. */
+/**
+ * What the Windows app may change with its key: games, plus adding movies and
+ * series (their lists only take POST). Everything else needs the PIN.
+ */
 export function appKeyCovers(pathname: string): boolean {
-  return /^\/api\/games(\/\d+)?$/.test(pathname);
+  return /^\/api\/(games(\/\d+)?|movies|series)$/.test(pathname);
 }
 
 /** `expected` is the APP_KEY secret; missing or short means no key is valid. */

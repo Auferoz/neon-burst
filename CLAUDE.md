@@ -242,11 +242,14 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/movies` | GET, POST | Lista de películas vistas (JOIN `movies_watched` ↔ `movies_cache`) / alta manual |
 | `/api/movies/[id]` | GET, PUT, DELETE | GET: detalle por `tmdb_id` (acepta `trakt_id` por compatibilidad). PUT: edita `year_watched`/`platform` de una entrada de `movies_watched` por su `watched_id` (409 si choca con `UNIQUE(tmdb_id, year_watched)`). DELETE: borra una entrada de `movies_watched` por su `watched_id` |
 | `/api/movies/lookup` | GET | `?q=<slug\|url de Trakt\|id de TMDB>` → previsualización sin guardar, con `watched_years` |
+| `/api/movies/search` | GET | `?q=<título>` → resultados de TMDB `{ tmdb_id, title, original_title, year, poster, overview }[]` para elegir uno (la usa la app de Windows). Sin coincidencias devuelve `[]`, no 404. Busca el texto tal cual y, solo si no hay nada, toma un año final como filtro (`splitTrailingYear()`) |
 | `/api/movies/sync` | GET | Trigger Trakt movies sync (requires auth) |
 | `/api/movies/lists` | GET | Movie lists metadata |
 | `/api/movies/score/[tmdbId]` | PUT | `{ rating_personal?, rating_tmdb?, rating_imdb? }` (cada uno `number\|null`, opcional e independiente): clave ausente no toca ese campo; `null` lo borra (y para `rating_tmdb`/`rating_imdb` apaga su flag `*_manual` y resetea `ratings_fetched_at`, así el próximo visit a la ficha lo vuelve a pedir solo); un entero 0-100 lo guarda (y para `rating_tmdb`/`rating_imdb` prende `*_manual`) |
 | `/api/series` | GET, POST | List all series / Create series entry. `trakt_slug` del POST acepta slug o URL de Trakt, o id o URL de TMDB (`parseSeriesQuery`; 400 si es de una película). Con un id reutiliza el slug ya guardado con ese `tmdb_id` o genera uno desde el título en inglés |
 | `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID |
+| `/api/series/search` | GET | Igual que `/api/movies/search`, para series |
+| `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) y `watched_seasons` (las ya registradas) |
 | `/api/series/sync` | GET | Trigger Trakt series sync (requires auth) |
 | `/api/series/score/[slug]` | PUT | Mismo body y semántica que `/api/movies/score/[tmdbId]`, keyed por `trakt_slug` (`rating_personal` es una fila por serie, no por temporada) |
 | `/api/streaming/unlock` | POST | `{ pin }` → valida el PIN y emite la cookie de sesión |
@@ -391,6 +394,7 @@ npx wrangler d1 execute neon-burst-db --remote --command "ALTER TABLE ...; CREAT
 - `src/services/moviesService.ts` — D1 CRUD de `movies_watched` + `movies_cache` y detalle on-demand. `getAllMovies()` hace el JOIN; `createMovieEntry()` es el alta manual; `deleteMovieEntry()` borra una entrada
 - `src/services/tmdbMovies.ts` — Proveedor TMDB de películas (fallback temporal, ver abajo): detalle completo desde `/movie/{id}` con `credits`, `images`, `release_dates`, `videos` y `external_ids`. Además `lookupTmdbMovieId()` (slug → id), `fetchTmdbMoviePreview()` (liviano, para el modal) y `fetchTmdbEnglishTitle()`
 - `src/services/moviesSync.ts` — Fetches Trakt user movie lists → upserts `movies_cache` **y `movies_watched`** (cron syncs current year only). **Devuelve 0 mientras Trakt esté caído**: las listas no tienen equivalente en TMDB
+- `src/utils/tmdbSearch.ts` — Búsqueda por título en TMDB (puro, testeado): limpieza del texto, año final y forma común de los resultados de películas y series. La usan `searchTmdbMovies()` y `searchTmdbShows()`
 - `src/utils/mediaQuery.ts` — `parseMediaQuery()` (acepta slug de Trakt, URL de Trakt, id o URL de TMDB) y `slugToQuery()` (slug → término + año), compartida con `tmdbSeries.ts`. Para series: `parseSeriesQuery()` (igual, pero rechaza URLs de películas) y `seriesSlugCandidates()` (título → slug, título + año, título + id)
 - `src/services/streamingAuth.ts` — PIN + cookie de sesión firmada (HMAC-SHA256 vía Web Crypto) + rate limiting por IP en `streaming_attempts`
 - `src/services/streamingService.ts` — Lectura de `streaming_accounts`; `getStreamingAccountsPublic()` omite email y contraseña
@@ -460,9 +464,10 @@ salvo `/api/streaming/unlock` y `/lock`. Va por método y no por prefijo de ruta
 codificada raro no lo esquive (`isWrite()` en `src/utils/writeGuard.ts`, testeado). Reglas:
 - Todo `fetch` del navegador que escriba usa **`pinFetch()`**, no `fetch()`: así aparece el PIN
 - Un endpoint nuevo que escriba **no puede ser GET**, o queda abierto
-- Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games` y
-  `/api/games/[id]` (`appKeyCovers()`). Es la clave de la app NeonBurst de Windows; al darle más
-  secciones hay que ampliar esa función. Las peticiones de la app llevan siempre
+- Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games`,
+  `/api/games/[id]`, `/api/movies` y `/api/series` (`appKeyCovers()`): en películas y series la app
+  solo agrega. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
+  esa función. Las peticiones de la app llevan siempre
   `Content-Type: application/json`: sin él, Astro las rechaza como formulario de otro origen
 
 **Ojo con el 401 en POST:** el dev server de Astro con el adaptador de Cloudflare convierte

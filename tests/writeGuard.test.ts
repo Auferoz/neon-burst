@@ -23,10 +23,10 @@ describe('isWrite', () => {
 });
 
 describe('appKeyCovers', () => {
-  it('covers games only', () => {
-    expect(appKeyCovers('/api/games')).toBe(true);
-    expect(appKeyCovers('/api/games/7')).toBe(true);
-    for (const path of ['/api/movies', '/api/gamesx', '/api/games/7/x', '/api/games/x', '/api/todo/tasks', '/api/manga/1']) {
+  it('covers games, and only the lists of movies and series', () => {
+    for (const path of ['/api/games', '/api/games/7', '/api/movies', '/api/series']) expect(appKeyCovers(path)).toBe(true);
+    for (const path of ['/api/movies/7', '/api/series/7', '/api/movies/score/7', '/api/series/score/lupin', '/api/moviesx', '/api/seriesx',
+      '/api/gamesx', '/api/games/7/x', '/api/games/x', '/api/todo/tasks', '/api/manga/1']) {
       expect(appKeyCovers(path)).toBe(false);
     }
   });

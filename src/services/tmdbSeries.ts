@@ -11,6 +11,10 @@
 import { env } from 'cloudflare:workers';
 import type { CastMember, Season, SeriesImages, Video } from './seriesService';
 import { slugToQuery } from '../utils/mediaQuery';
+import {
+  splitTrailingYear, toSearchResults, toSeasonOptions, yearOf,
+  type SeasonOption, type TmdbSearchHit, type TmdbSearchRow,
+} from '../utils/tmdbSearch';
 import { tmdbToScore } from './movieScores';
 
 const TMDB_API_URL = 'https://api.themoviedb.org/3';
@@ -82,6 +86,49 @@ export async function resolveTmdbTvId(slug: string): Promise<number | null> {
   return (await lookupTmdbTvId(slug)).id;
 }
 
+/** Series que coinciden con un título; mismo criterio que `searchTmdbMovies`. */
+export async function searchTmdbShows(term: string): Promise<TmdbSearchHit[] | null> {
+  const search = (title: string, filter = '') => tmdbFetch<{ results?: TmdbSearchRow[] }>(
+    '/search/tv', `&query=${encodeURIComponent(title)}${filter}`
+  );
+
+  let data = await search(term);
+  const split = splitTrailingYear(term);
+  if (data && !data.results?.length && split) {
+    data = await search(split.title, `&first_air_date_year=${split.year}`);
+  }
+  return data && toSearchResults(data.results);
+}
+
+/** Lo que hace falta para elegir qué temporada registrar, sin guardar nada. */
+export interface TmdbShowPreview {
+  tmdb_id: number;
+  title: string;
+  year: number | null;
+  poster: string;
+  overview: string;
+  seasons: SeasonOption[];
+}
+
+/** `preview: null` con `available: true` significa que ese id no existe. */
+export async function fetchTmdbShowPreview(
+  tmdbId: number
+): Promise<{ available: boolean; preview: TmdbShowPreview | null }> {
+  const { status, data } = await tmdbRequest<TmdbTvShow>(`/tv/${tmdbId}`);
+  if (!data) return { available: status === 404, preview: null };
+  return {
+    available: true,
+    preview: {
+      tmdb_id: data.id,
+      title: data.name || data.original_name || '',
+      year: yearOf(data.first_air_date),
+      poster: tmdbImage(data.poster_path, 'w342'),
+      overview: data.overview || '',
+      seasons: toSeasonOptions(data.seasons),
+    },
+  };
+}
+
 interface TmdbTvShow {
   id: number;
   name: string;
@@ -100,7 +147,7 @@ interface TmdbTvShow {
   backdrop_path?: string | null;
   genres?: Array<{ name: string }>;
   networks?: Array<{ name: string; logo_path?: string | null }>;
-  seasons?: Array<{ season_number: number; name: string; episode_count: number; overview: string; poster_path?: string | null }>;
+  seasons?: Array<{ season_number: number; name: string; episode_count: number; overview: string; poster_path?: string | null; air_date?: string | null }>;
   external_ids?: { imdb_id?: string | null };
   content_ratings?: { results?: Array<{ iso_3166_1: string; rating: string }> };
   images?: { posters?: Array<{ file_path: string }>; backdrops?: Array<{ file_path: string }>; logos?: Array<{ file_path: string }> };
