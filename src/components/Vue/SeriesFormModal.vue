@@ -59,7 +59,7 @@ watch(() => props.open, (val) => {
 
 async function save() {
   if (!form.value.trakt_slug.trim()) {
-    error.value = 'El slug de Trakt es obligatorio';
+    error.value = 'Falta la serie: pega su URL o id de TMDB, o el slug de Trakt';
     return;
   }
   if (!form.value.season_number) {
@@ -150,9 +150,9 @@ function onBackdrop(e: MouseEvent) {
             {{ error }}
           </div>
 
-          <!-- Trakt Slug -->
+          <!-- Serie: URL/id de TMDB o slug/URL de Trakt -->
           <div>
-            <label for="series-slug" class="block text-xs text-text-muted mb-1">Trakt Slug *</label>
+            <label for="series-slug" class="block text-xs text-text-muted mb-1">Serie *</label>
             <input
               id="series-slug"
               v-model="form.trakt_slug"
@@ -160,9 +160,10 @@ function onBackdrop(e: MouseEvent) {
               required
               :disabled="isEdit"
               class="w-full bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-neon-indigo/50 focus:ring-1 focus:ring-neon-indigo/20 transition-colors disabled:opacity-50"
-              placeholder="ej: white-collar, solo-leveling"
+              aria-describedby="series-slug-help"
+              placeholder="https://www.themoviedb.org/tv/67637-..."
             />
-            <p class="text-[10px] text-text-muted mt-1">El slug de la serie en trakt.tv (parte final de la URL)</p>
+            <p id="series-slug-help" class="text-[10px] text-text-muted mt-1">URL o id de TMDB, o slug o URL de Trakt (ej: white-collar)</p>
           </div>
 
           <!-- Season + Year -->

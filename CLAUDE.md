@@ -33,7 +33,7 @@ Neon Burst is a personal entertainment tracker/catalog built with Astro 6, Vue 3
 
 `npm test` runs Vitest (`vitest run`) — scoped to pure functions only (currently
 `src/services/anilist.ts`: `parseAnilistQuery`, `countryToType`, the AniList → `manga_cache`
-row mapper; and `src/services/omdb.ts`, `src/services/movieScores.ts`, `src/utils/ratingBands.ts`
+row mapper; and `src/utils/mediaQuery.ts` (series add form: query parsing and slug candidates), `src/services/omdb.ts`, `src/services/movieScores.ts`, `src/utils/ratingBands.ts`
 for the movie/series scores, shared by both — plus `db/scoreBackfillUtils.js`, the plain-JS
 helpers used by `db/fetch-movie-scores.js` and `db/fetch-series-scores.js`, and
 `src/utils/search.ts` (global search query normalization, LIKE escaping and row mappers),
@@ -125,7 +125,7 @@ public/
 | `MoviesEntriesModal.vue` | Modal de edición de la ficha: "Mi score" + overrides manuales de "TMDB"/"IMDb" (`PUT /api/movies/score/[tmdbId]`, solo manda los campos que cambiaron) + lista de visionados (`movies_watched`, uno por rewatch en otro año), cada uno editable y borrable (`PUT`/`DELETE /api/movies/[id]` por `watched_id`). Recarga al guardar; si se borra el último visionado, redirige a `/ListMovies` sin tocar los scores |
 | `SeriesMain.vue` | Series container with year tabs + botón Agregar (alta únicamente: editar vive en la ficha) |
 | `SeriesCard.vue` | Individual series card (sin botón de editar: eso vive en la ficha de la serie) |
-| `SeriesFormModal.vue` | Create/edit series entry modal. Las opciones de estado salen de `src/utils/seriesFormOptions.ts`, compartidas con `SeriesEntriesModal.vue` |
+| `SeriesFormModal.vue` | Create/edit series entry modal. El campo "Serie" acepta URL o id de TMDB, o slug o URL de Trakt (lo resuelve el servidor). Las opciones de estado salen de `src/utils/seriesFormOptions.ts`, compartidas con `SeriesEntriesModal.vue` |
 | `SeriesSeasons.vue` | Expandable seasons/episodes accordion |
 | `SeriesEditButton.vue` | Envuelve `EditButton` (accent `indigo`) + `SeriesEntriesModal`, en la ficha de la serie |
 | `SeriesEntriesModal.vue` | Modal de edición de la ficha: "Mi score" (uno por serie) + overrides manuales de "TMDB"/"IMDb" (`PUT /api/series/score/[slug]`, solo manda los campos que cambiaron) + una fila por temporada registrada en `series_watched`, cada una editable y borrable (`PUT`/`DELETE /api/series/[id]`). Recarga al guardar; si se borra la última temporada, redirige a `/ListSeries` |
@@ -240,7 +240,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/movies/sync` | GET | Trigger Trakt movies sync (requires auth) |
 | `/api/movies/lists` | GET | Movie lists metadata |
 | `/api/movies/score/[tmdbId]` | PUT | `{ rating_personal?, rating_tmdb?, rating_imdb? }` (cada uno `number\|null`, opcional e independiente): clave ausente no toca ese campo; `null` lo borra (y para `rating_tmdb`/`rating_imdb` apaga su flag `*_manual` y resetea `ratings_fetched_at`, así el próximo visit a la ficha lo vuelve a pedir solo); un entero 0-100 lo guarda (y para `rating_tmdb`/`rating_imdb` prende `*_manual`) |
-| `/api/series` | GET, POST | List all series / Create series entry |
+| `/api/series` | GET, POST | List all series / Create series entry. `trakt_slug` del POST acepta slug o URL de Trakt, o id o URL de TMDB (`parseSeriesQuery`; 400 si es de una película). Con un id reutiliza el slug ya guardado con ese `tmdb_id` o genera uno desde el título en inglés |
 | `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID |
 | `/api/series/sync` | GET | Trigger Trakt series sync (requires auth) |
 | `/api/series/score/[slug]` | PUT | Mismo body y semántica que `/api/movies/score/[tmdbId]`, keyed por `trakt_slug` (`rating_personal` es una fila por serie, no por temporada) |
@@ -384,11 +384,11 @@ npx wrangler d1 execute neon-burst-db --remote --command "ALTER TABLE ...; CREAT
 - `src/services/moviesService.ts` — D1 CRUD de `movies_watched` + `movies_cache` y detalle on-demand. `getAllMovies()` hace el JOIN; `createMovieEntry()` es el alta manual; `deleteMovieEntry()` borra una entrada
 - `src/services/tmdbMovies.ts` — Proveedor TMDB de películas (fallback temporal, ver abajo): detalle completo desde `/movie/{id}` con `credits`, `images`, `release_dates`, `videos` y `external_ids`. Además `lookupTmdbMovieId()` (slug → id), `fetchTmdbMoviePreview()` (liviano, para el modal) y `fetchTmdbEnglishTitle()`
 - `src/services/moviesSync.ts` — Fetches Trakt user movie lists → upserts `movies_cache` **y `movies_watched`** (cron syncs current year only). **Devuelve 0 mientras Trakt esté caído**: las listas no tienen equivalente en TMDB
-- `src/utils/mediaQuery.ts` — `parseMediaQuery()` (acepta slug de Trakt, URL de Trakt, id o URL de TMDB) y `slugToQuery()` (slug → término + año), compartida con `tmdbSeries.ts`
+- `src/utils/mediaQuery.ts` — `parseMediaQuery()` (acepta slug de Trakt, URL de Trakt, id o URL de TMDB) y `slugToQuery()` (slug → término + año), compartida con `tmdbSeries.ts`. Para series: `parseSeriesQuery()` (igual, pero rechaza URLs de películas) y `seriesSlugCandidates()` (título → slug, título + año, título + id)
 - `src/services/streamingAuth.ts` — PIN + cookie de sesión firmada (HMAC-SHA256 vía Web Crypto) + rate limiting por IP en `streaming_attempts`
 - `src/services/streamingService.ts` — Lectura de `streaming_accounts`; `getStreamingAccountsPublic()` omite email y contraseña
 - `src/services/seriesService.ts` — D1 CRUD for series_watched + series_cache + on-demand detail fetch from Trakt (cast, seasons, episodes, videos). `getAllSeries()`/`getSeriesDetail()` hacen LEFT JOIN con `series_personal`; `setPersonalRating()` es el alta/edición/borrado del score personal. `getSeriesDetail()` refresca `rating_tmdb`/`rating_imdb` (y completa `tmdb_id`/`imdb_id` si faltaban) si pasaron más de 30 días, igual que `getMovieById()` en `moviesService.ts`
-- `src/services/seriesSync.ts` — Refreshes series_cache metadata from Trakt for current year / ongoing shows; `syncSingleShow` cae a TMDB y lanza `TraktRequestError` (→ HTTP 502) si ambas APIs fallan. También intenta `rating_tmdb`/`rating_imdb` al dar de alta (best-effort, no bloquea si TMDB/OMDb fallan)
+- `src/services/seriesSync.ts` — Refreshes series_cache metadata from Trakt for current year / ongoing shows; `syncShowByTmdbId` da de alta por id de TMDB (sin pasar por Trakt) y devuelve el slug asignado; `syncSingleShow` cae a TMDB y lanza `TraktRequestError` (→ HTTP 502) si ambas APIs fallan. También intenta `rating_tmdb`/`rating_imdb` al dar de alta (best-effort, no bloquea si TMDB/OMDb fallan)
 - `src/services/tmdbSeries.ts` — Proveedor TMDB de series (fallback temporal, ver abajo): resuelve el slug de Trakt a un id de TMDB por búsqueda y devuelve los datos con la misma forma que las funciones de Trakt. `fetchTmdbTvScore()` y `fetchTmdbTvImdbId()` son los equivalentes de `tmdbMovies.ts#fetchTmdbScore` para el refresh de scores
 - `src/services/anilist.ts` — Proveedor AniList (GraphQL público, sin auth). **AniList bloquea
   las IPs de salida de Cloudflare Workers con un 403** (confirmado en su foro; un `User-Agent`

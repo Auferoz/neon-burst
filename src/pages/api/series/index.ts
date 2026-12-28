@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { getAllSeries, createSeriesEntry } from '../../../services/seriesService';
-import { syncSingleShow, type TraktRequestError } from '../../../services/seriesSync';
+import { syncShowByTmdbId, syncSingleShow, type TraktRequestError } from '../../../services/seriesSync';
+import { parseSeriesQuery } from '../../../utils/mediaQuery';
 
 export const prerender = false;
 
@@ -25,15 +26,34 @@ export const POST: APIRoute = async ({ request }) => {
     });
   }
 
-  // Check if show is cached, if not fetch from Trakt
+  // `trakt_slug` trae lo que se escribió en el formulario: un slug, una URL o un id de TMDB
+  const query = String(data.trakt_slug).trim();
+  let slug = query;
+
+  // Primero como slug tal cual: si ya está en el caché no hay nada que resolver
   const cached = await env.DB.prepare('SELECT trakt_slug FROM series_cache WHERE trakt_slug = ?')
-    .bind(data.trakt_slug).first();
+    .bind(query).first();
 
   if (!cached) {
+    const parsed = parseSeriesQuery(query);
+    if (!parsed) {
+      return new Response(JSON.stringify({ error: 'Escribe la URL o el id de la serie en TMDB, o el slug o la URL de Trakt' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     try {
-      const synced = await syncSingleShow(env.DB, data.trakt_slug);
-      if (!synced) {
-        return new Response(JSON.stringify({ error: `No se encontró la serie "${data.trakt_slug}" (ni en Trakt ni en TMDB). Revisa el slug.` }), {
+      const resolved = parsed.kind === 'tmdb'
+        ? await syncShowByTmdbId(env.DB, parsed.id)
+        : await syncSingleShow(env.DB, parsed.slug) ? parsed.slug : null;
+      if (resolved) {
+        slug = resolved;
+      } else {
+        const error = parsed.kind === 'tmdb'
+          ? `TMDB no tiene ninguna serie con el id ${parsed.id}`
+          : `No se encontró la serie "${parsed.slug}" (ni en Trakt ni en TMDB). Prueba pegando la URL completa de TMDB.`;
+        return new Response(JSON.stringify({ error }), {
           status: 404,
           headers: { 'Content-Type': 'application/json' },
         });
@@ -48,7 +68,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    const entry = await createSeriesEntry(env.DB, data);
+    const entry = await createSeriesEntry(env.DB, { ...data, trakt_slug: slug });
     return new Response(JSON.stringify(entry), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },

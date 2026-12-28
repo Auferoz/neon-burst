@@ -7,7 +7,11 @@
  */
 
 import { env } from 'cloudflare:workers';
-import { fetchTmdbShowBySlug, fetchTmdbTvScore, TMDB_SOURCE } from './tmdbSeries';
+import {
+  fetchTmdbShowById, fetchTmdbShowBySlug, fetchTmdbTvEnglishTitle, fetchTmdbTvScore,
+  TMDB_SOURCE, type TmdbShowBasic,
+} from './tmdbSeries';
+import { seriesSlugCandidates } from '../utils/mediaQuery';
 import { fetchImdbRating } from './omdb';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
@@ -104,6 +108,42 @@ async function upsertShowBasic(db: D1Database, slug: string, row: {
   }
 }
 
+function upsertTmdbShow(db: D1Database, slug: string, show: TmdbShowBasic): Promise<void> {
+  return upsertShowBasic(db, slug, { ...show, trakt_id: null, data_source: TMDB_SOURCE });
+}
+
+/**
+ * Alta por id de TMDB: devuelve el `trakt_slug` con el que quedó guardada la
+ * serie, o null si TMDB no tiene ese id.
+ *
+ * `trakt_slug` es la clave de todas las tablas de series, así que si la serie ya
+ * está en el caché se reutiliza el suyo; si no, se arma uno desde el título.
+ */
+export async function syncShowByTmdbId(db: D1Database, tmdbId: number): Promise<string | null> {
+  const known = await db.prepare('SELECT trakt_slug FROM series_cache WHERE tmdb_id = ? LIMIT 1')
+    .bind(tmdbId).first<{ trakt_slug: string }>();
+  if (known) return known.trakt_slug;
+
+  const { available, show } = await fetchTmdbShowById(tmdbId);
+  if (!show) {
+    if (available) return null;
+    throw new TraktRequestError(0, 'TMDB no respondió. Intenta de nuevo en un momento.');
+  }
+
+  const title = await fetchTmdbTvEnglishTitle(tmdbId) || show.title;
+  for (const slug of seriesSlugCandidates(title, show.year, tmdbId)) {
+    const taken = await db.prepare('SELECT tmdb_id, year FROM series_cache WHERE trakt_slug = ?')
+      .bind(slug).first<{ tmdb_id: number | null; year: number | null }>();
+    if (!taken) {
+      await upsertTmdbShow(db, slug, show);
+      return slug;
+    }
+    // Fila vieja sin tmdb_id: mismo título y año es la misma serie
+    if (!taken.tmdb_id && taken.year === show.year) return slug;
+  }
+  throw new Error(`No se pudo asignar un slug a la serie ${tmdbId} de TMDB`);
+}
+
 /**
  * Fetch and cache a single show by slug.
  * Called when user adds a new series entry and it's not cached yet.
@@ -146,22 +186,7 @@ export async function syncSingleShow(db: D1Database, slug: string): Promise<bool
   const tmdb = await fetchTmdbShowBySlug(slug);
 
   if (tmdb.show) {
-    await upsertShowBasic(db, slug, {
-      trakt_id: null,
-      tmdb_id: tmdb.show.tmdb_id,
-      imdb_id: tmdb.show.imdb_id,
-      title: tmdb.show.title,
-      year: tmdb.show.year,
-      overview: tmdb.show.overview,
-      rating: tmdb.show.rating,
-      genres: tmdb.show.genres,
-      network: tmdb.show.network,
-      status: tmdb.show.status,
-      runtime: tmdb.show.runtime,
-      poster: tmdb.show.poster,
-      thumb: tmdb.show.thumb,
-      data_source: TMDB_SOURCE,
-    });
+    await upsertTmdbShow(db, slug, tmdb.show);
     return true;
   }
 

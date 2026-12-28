@@ -24,19 +24,24 @@ function tmdbImage(path: string | null | undefined, size: string): string {
   return `${TMDB_IMG}/${size}${path}`;
 }
 
-async function tmdbFetch<T>(path: string, params = '', language = 'es-ES'): Promise<T | null> {
-  if (!env.TMDB_API_KEY) return null;
+/** `status` 0 = no se pudo consultar (sin key o sin red). */
+async function tmdbRequest<T>(path: string, params = '', language = 'es-ES'): Promise<{ status: number; data: T | null }> {
+  if (!env.TMDB_API_KEY) return { status: 0, data: null };
   try {
     const res = await fetch(`${TMDB_API_URL}${path}?api_key=${env.TMDB_API_KEY}&language=${language}${params}`);
     if (!res.ok) {
       console.error(`[tmdbSeries] ${path} failed: ${res.status} ${res.statusText}`);
-      return null;
+      return { status: res.status, data: null };
     }
-    return await res.json() as T;
+    return { status: res.status, data: await res.json() as T };
   } catch (e) {
     console.error(`[tmdbSeries] ${path} error:`, e);
-    return null;
+    return { status: 0, data: null };
   }
+}
+
+async function tmdbFetch<T>(path: string, params = '', language = 'es-ES'): Promise<T | null> {
+  return (await tmdbRequest<T>(path, params, language)).data;
 }
 
 interface TmdbSearchResult {
@@ -132,9 +137,28 @@ export interface TmdbShowBasic {
 }
 
 export async function fetchTmdbShowBasic(tmdbId: number): Promise<TmdbShowBasic | null> {
-  const show = await tmdbFetch<TmdbTvShow>(`/tv/${tmdbId}`, '&append_to_response=external_ids');
-  if (!show) return null;
+  return (await fetchTmdbShowById(tmdbId)).show;
+}
 
+/**
+ * Datos básicos por id directo, sin búsqueda por título. Mismo contrato que
+ * `fetchTmdbShowBySlug`: distingue "ese id no existe" de "TMDB no respondió".
+ */
+export async function fetchTmdbShowById(
+  tmdbId: number
+): Promise<{ available: boolean; found: boolean; show: TmdbShowBasic | null }> {
+  const { status, data } = await tmdbRequest<TmdbTvShow>(`/tv/${tmdbId}`, '&append_to_response=external_ids');
+  if (!data) return { available: status === 404, found: false, show: null };
+  return { available: true, found: true, show: toShowBasic(data) };
+}
+
+/** Título en inglés, que es de donde Trakt saca sus slugs. */
+export async function fetchTmdbTvEnglishTitle(tmdbId: number): Promise<string | null> {
+  const show = await tmdbFetch<TmdbTvShow>(`/tv/${tmdbId}`, '', 'en-US');
+  return show?.name || null;
+}
+
+function toShowBasic(show: TmdbTvShow): TmdbShowBasic {
   return {
     tmdb_id: show.id,
     imdb_id: show.external_ids?.imdb_id || '',

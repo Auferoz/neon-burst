@@ -60,3 +60,35 @@ export function parseMediaQuery(input: string): MediaQuery | null {
 
   return null;
 }
+
+/**
+ * Igual que `parseMediaQuery`, pero para el alta de series: rechaza las URLs de
+ * películas, porque TMDB numera películas y series por separado y el mismo id
+ * apuntaría a una serie cualquiera.
+ */
+export function parseSeriesQuery(input: string): MediaQuery | null {
+  if (/(?:themoviedb\.org\/movie|trakt\.tv\/movies)\//i.test(input)) return null;
+  return parseMediaQuery(input);
+}
+
+/** Título → slug con la convención de Trakt ("Grey's Anatomy" → "grey-s-anatomy"). */
+export function titleToSlug(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Slugs posibles para una serie dada de alta por su id de TMDB, en orden de
+ * preferencia: título, título + año y uno con el id, que no puede chocar.
+ * Se descartan los solo numéricos ("1923"), que se leerían como un id.
+ */
+export function seriesSlugCandidates(title: string, year: number | null, tmdbId: number): string[] {
+  const base = titleToSlug(title);
+  if (!base) return [`tmdb-${tmdbId}`];
+  const candidates = [base, ...(year ? [`${base}-${year}`] : []), `${base}-tmdb-${tmdbId}`];
+  return candidates.filter(slug => !/^\d+$/.test(slug));
+}
