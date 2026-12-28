@@ -343,6 +343,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 `Auth error [code: 10000]` de abajo. Escríbelas idempotentes cuando se pueda
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
+- `0006_trakt_posters` suma `poster_trakt` a `movies_cache` y `series_cache`, y `season_posters_trakt_json` a `series_cache`, y copia ahí las URLs de Trakt guardadas (ver "Imágenes de Trakt caídas").
 - `0005_wishlist` crea `wishlist` (copiando los destacados que ya había) y suma `steam_appid` a `next_games_cache`.
 - `0004_games_media` suma `media_json` y `media_fetched_at` a `games` (galería de IGDB de la ficha).
 - `0003_steam_raffle_lists` crea las tablas de listas del sorteo.
@@ -571,7 +572,13 @@ catálogo). `src/utils/mediaImages.ts` trata ese host como "sin imagen":
 - El detalle que viene de Trakt completa fondo, logo, reparto y episodios con los de TMDB
 - Las fichas vacían al leer las URLs muertas que sigan guardadas (`blankDeadImages()`)
 
-Los datos ya guardados se reparan con `npm run repair-images`. Si Trakt vuelve a servir
+**Excepción a propósito: el póster principal** (tarjetas y fichas) prueba primero el de Trakt y,
+si falla, el de TMDB (`posterSources()` + `SteamHeaderImage.vue`). La URL de Trakt vive aparte, en
+`poster_trakt` y `season_posters_trakt_json` (migración `0006`); `poster` y
+`season_posters_json` llevan la de TMDB. Buscador, fondos, reparto y episodios usan solo TMDB.
+
+Los datos ya guardados se reparan con `npm run repair-images` (**después** de la migración
+`0006`: con `--apply` se detiene si algún póster de Trakt no quedó copiado). Si Trakt vuelve a servir
 imágenes en ese host, quitarlo de `mediaImages.ts` y de `db/imageRepairUtils.js` (duplicado a
 propósito: los scripts de `db/` no importan de `src/`).
 
@@ -781,6 +788,6 @@ solo exista en local se pierde.
 - **Date format**: DD/MM/YYYY (Spanish convention)
 - **SQL**: Prepared statements with `.bind()` for all D1 queries (SQL injection prevention)
 - **Caching**: 5-minute `Cache-Control` en endpoints de lectura (`/api/steam`, `/api/next-games`, `/api/movies`, `/api/movies/lists`, `/api/series`); sin caché en endpoints CRUD. Tras un sync manual, los contenedores Vue refetchean con `cache: 'no-store'` para saltarse ese caché de 5 min
-- **Images**: Posters, fanart, thumbs, headshots y capturas de episodios vienen de TMDB (`https://image.tmdb.org/t/p/...`); las de Trakt están caídas. En las tarjetas, usar `SteamHeaderImage.vue` con `imageSources()` y un slot `fallback`. TMDB también aporta los videos de YouTube.
+- **Images**: Posters, fanart, thumbs, headshots y capturas de episodios vienen de TMDB (`https://image.tmdb.org/t/p/...`); las de Trakt están caídas. En las tarjetas, usar `SteamHeaderImage.vue` con `imageSources()` (`posterSources()` para el póster principal: Trakt primero) y un slot `fallback`. TMDB también aporta los videos de YouTube.
 - **Astro Transitions**: Uses `ClientRouter` and `view-transition-name` for smooth navigation
 - **Accessibility**: Skip link, semantic HTML, ARIA labels, focus outlines, reduced motion support

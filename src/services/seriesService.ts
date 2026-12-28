@@ -5,7 +5,7 @@
 
 import { env } from 'cloudflare:workers';
 import { fetchTmdbShowDetail, fetchTmdbTvImdbId, fetchTmdbTvScore, resolveTmdbTvId, TMDB_SOURCE } from './tmdbSeries';
-import { blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, liveImage, traktImage } from '../utils/mediaImages';
+import { blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, liveImage, traktImage, traktPoster } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores } from './movieScores';
 
@@ -59,11 +59,15 @@ export interface SeriesEntry extends SeriesWatchedRow {
   network: string;
   status: string;
   runtime: number;
+  /** Póster de TMDB. */
   poster: string;
+  /** Póster de Trakt: se prueba antes que `poster`. */
+  poster_trakt: string | null;
   thumb: string;
   tmdb_id: number;
   imdb_id: string;
   season_poster: string;
+  season_poster_trakt: string;
   rating_tmdb: number | null;
   rating_imdb: number | null;
   rating_personal: number | null;
@@ -77,26 +81,33 @@ export interface SeriesEntry extends SeriesWatchedRow {
 export async function getAllSeries(db: D1Database): Promise<SeriesEntry[]> {
   const { results } = await db.prepare(`
     SELECT w.*, c.title, c.year, c.overview, c.rating, c.genres, c.network,
-           c.status, c.runtime, c.poster, c.thumb, c.tmdb_id, c.imdb_id,
-           c.season_posters_json, c.rating_tmdb, c.rating_imdb, p.rating_personal
+           c.status, c.runtime, c.poster, c.poster_trakt, c.thumb, c.tmdb_id, c.imdb_id,
+           c.season_posters_json, c.season_posters_trakt_json, c.rating_tmdb, c.rating_imdb, p.rating_personal
     FROM series_watched w
     LEFT JOIN series_cache c ON w.trakt_slug = c.trakt_slug
     LEFT JOIN series_personal p ON p.trakt_slug = w.trakt_slug
     ORDER BY w.year_watched DESC, w.created_at DESC
-  `).all<SeriesEntry & { season_posters_json?: string }>();
+  `).all<SeriesEntry & { season_posters_json?: string; season_posters_trakt_json?: string }>();
 
-  // Resolve season-specific poster for each entry
+  // Resolve season-specific posters for each entry
   return results.map(r => {
-    let seasonPoster = '';
-    if (r.season_posters_json) {
-      try {
-        const posters = JSON.parse(r.season_posters_json) as Record<string, string>;
-        seasonPoster = posters[String(r.season_number)] || '';
-      } catch { /* */ }
-    }
-    const { season_posters_json, ...entry } = r;
-    return { ...entry, season_poster: seasonPoster };
+    const { season_posters_json, season_posters_trakt_json, ...entry } = r;
+    return {
+      ...entry,
+      season_poster: seasonPosterFrom(season_posters_json, r.season_number),
+      season_poster_trakt: seasonPosterFrom(season_posters_trakt_json, r.season_number),
+    };
   });
+}
+
+/** Póster de una temporada en un mapa JSON `{ "1": "url" }`, o '' si no está. */
+function seasonPosterFrom(json: string | null | undefined, season: number): string {
+  if (!json) return '';
+  try {
+    return (JSON.parse(json) as Record<string, string>)[String(season)] || '';
+  } catch {
+    return '';
+  }
 }
 
 export async function createSeriesEntry(
@@ -252,6 +263,7 @@ export interface SeriesDetail {
   status: string;
   runtime: number;
   poster: string;
+  poster_trakt: string | null;
   thumb: string;
   tagline: string;
   certification: string;
@@ -381,19 +393,23 @@ async function fetchTraktShowPeople(slug: string): Promise<CastMember[]> {
   }
 }
 
-async function fetchTraktSeasons(slug: string): Promise<Season[]> {
+async function fetchTraktSeasons(slug: string): Promise<{ seasons: Season[]; traktPosters: Record<string, string> }> {
   try {
     const res = await fetch(`${TRAKT_API_URL}/shows/${slug}/seasons?extended=full,episodes`, {
       headers: getTraktHeaders(),
     });
     if (!res.ok) {
       console.error(`[series] fetchTraktSeasons ${slug} failed: ${res.status} ${res.statusText}`);
-      return [];
+      return { seasons: [], traktPosters: {} };
     }
     const data = await res.json() as TraktSeason[];
-    return data
-      .filter(s => s.number > 0) // Exclude specials (season 0)
-      .map(s => ({
+    const regular = data.filter(s => s.number > 0); // Exclude specials (season 0)
+    const traktPosters: Record<string, string> = {};
+    for (const s of regular) {
+      const poster = traktPoster(s.images?.poster?.[0]);
+      if (poster) traktPosters[String(s.number)] = poster;
+    }
+    const seasons = regular.map(s => ({
         number: s.number,
         title: s.title || `Temporada ${s.number}`,
         episode_count: s.episode_count || 0,
@@ -412,9 +428,10 @@ async function fetchTraktSeasons(slug: string): Promise<Season[]> {
           episode_type: e.episode_type || 'standard',
         })),
       }));
+    return { seasons, traktPosters };
   } catch (e) {
     console.error(`[series] fetchTraktSeasons ${slug} error:`, e);
-    return [];
+    return { seasons: [], traktPosters: {} };
   }
 }
 
@@ -579,6 +596,7 @@ async function rowToSeriesDetail(db: D1Database, row: Record<string, unknown>, r
     status: (row.status as string) || '',
     runtime: (row.runtime as number) || 0,
     poster: liveImage(row.poster as string),
+    poster_trakt: (row.poster_trakt as string | null) ?? null,
     thumb: liveImage(row.thumb as string),
     tagline: (row.tagline as string) || '',
     certification: (row.certification as string) || '',
@@ -665,7 +683,7 @@ async function fetchSeriesDetail(db: D1Database, slug: string, tmdbId: number): 
   await sleep(300);
 
   // 3. Fetch seasons + episodes
-  const traktSeasons = await fetchTraktSeasons(slug);
+  const { seasons: traktSeasons, traktPosters } = await fetchTraktSeasons(slug);
   await sleep(300);
 
   // 4. Fetch TMDB videos
@@ -707,7 +725,8 @@ async function fetchSeriesDetail(db: D1Database, slug: string, tmdbId: number): 
         airs_day = ?, airs_time = ?, airs_timezone = ?,
         first_aired = ?, aired_episodes = ?,
         cast_json = ?, videos_json = ?, images_json = ?, seasons_json = ?,
-        season_posters_json = ?, votes = ?,
+        season_posters_json = ?,
+        season_posters_trakt_json = COALESCE(?, season_posters_trakt_json), votes = ?,
         data_source = 'trakt', detail_fetched_at = datetime('now')
       WHERE trakt_slug = ?
     `).bind(
@@ -716,7 +735,8 @@ async function fetchSeriesDetail(db: D1Database, slug: string, tmdbId: number): 
       show.airs?.day || '', show.airs?.time || '', show.airs?.timezone || '',
       show.first_aired || '', show.aired_episodes || 0,
       JSON.stringify(cast), JSON.stringify(videos), JSON.stringify(images), JSON.stringify(seasons),
-      JSON.stringify(seasonPosters), show.votes || 0, slug,
+      JSON.stringify(seasonPosters),
+      Object.keys(traktPosters).length ? JSON.stringify(traktPosters) : null, show.votes || 0, slug,
     ).run();
   } catch (e) {
     console.error(`[series] fetchSeriesDetail DB update for ${slug} failed:`, e);

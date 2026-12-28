@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, imageSources, isDeadImage, traktImage,
+  blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, imageSources, isDeadImage, posterSources, traktImage, traktPoster,
 } from '../src/utils/mediaImages';
 
 const DEAD = 'https://media.trakt.tv/images/movies/000/254/935/posters/medium/747ce926e6.jpg.webp';
@@ -18,6 +18,30 @@ describe('isDeadImage', () => {
     expect(isDeadImage(null)).toBe(false);
     expect(isDeadImage('https://nottrakt.tv/x.jpg')).toBe(false);
     expect(isDeadImage('https://example.com/media.trakt.tv/x.jpg')).toBe(false);
+  });
+});
+
+describe('posterSources', () => {
+  it('tries the Trakt poster first and TMDB as the fallback', () => {
+    expect(posterSources(DEAD, LIVE)).toEqual([DEAD, LIVE]);
+  });
+
+  it('goes straight to TMDB when there is no Trakt poster', () => {
+    expect(posterSources(null, LIVE)).toEqual([LIVE]);
+    expect(posterSources('', LIVE)).toEqual([LIVE]);
+  });
+
+  it('does not repeat a Trakt URL still stored in the TMDB column', () => {
+    expect(posterSources(DEAD, DEAD)).toEqual([DEAD]);
+    expect(posterSources(null, null)).toEqual([]);
+  });
+});
+
+describe('traktPoster', () => {
+  it('adds the missing protocol and keeps the host', () => {
+    expect(traktPoster('media.trakt.tv/images/x.jpg.webp')).toBe('https://media.trakt.tv/images/x.jpg.webp');
+    expect(traktPoster(DEAD)).toBe(DEAD);
+    expect(traktPoster(undefined)).toBe('');
   });
 });
 

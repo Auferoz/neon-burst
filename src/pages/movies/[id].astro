@@ -4,6 +4,8 @@ import { env } from 'cloudflare:workers';
 import { getMovieById, getMovieWatchedEntries } from '../../services/moviesService';
 import { badgeClass, ratingBands } from '../../utils/ratingBands';
 import MoviesEditButton from '../../components/Vue/MoviesEditButton.vue';
+import FallbackImage from '../../components/Vue/SteamHeaderImage.vue';
+import { posterSources } from '../../utils/mediaImages';
 
 export const prerender = false;
 
@@ -28,6 +30,7 @@ const genres = movie.genres ? movie.genres.split(',').map(s => s.trim()).filter(
 const hasTrailer = !!movie.trailer;
 const hasFanart = !!movie.fanart;
 const hasMedia = hasTrailer || hasFanart || movie.videos.length > 0;
+const posters = posterSources(movie.poster_trakt, movie.poster);
 const heroImage = movie.fanart || movie.thumb || '';
 ---
 
@@ -66,15 +69,20 @@ const heroImage = movie.fanart || movie.thumb || '';
 		<div class="relative z-10 flex flex-col sm:flex-row gap-6 p-6 sm:p-8">
 			<!-- Poster -->
 			<div class="shrink-0 self-center sm:self-start">
-				{movie.poster ? (
-					<img
-						src={movie.poster}
+				{posters.length ? (
+					<FallbackImage
+						client:load
+						sources={posters}
 						alt={movie.title}
 						class="w-36 sm:w-44 rounded-xl object-cover aspect-[2/3] bg-surface-3 shadow-lg shadow-black/30"
 						style={`view-transition-name: movie-poster-${movie.tmdb_id};`}
 						width="176"
 						height="264"
-					/>
+					>
+						<div slot="fallback" class="w-36 sm:w-44 rounded-xl aspect-[2/3] bg-surface-3 flex items-center justify-center text-text-muted text-sm">
+							?
+						</div>
+					</FallbackImage>
 				) : (
 					<div class="w-36 sm:w-44 rounded-xl aspect-[2/3] bg-surface-3 flex items-center justify-center text-text-muted text-sm">
 						?

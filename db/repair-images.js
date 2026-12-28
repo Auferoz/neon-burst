@@ -8,7 +8,9 @@
  *        ... -- --limit N                           only the first N rows per table
  *
  * Only image URLs change: titles, scores, overviews and watched entries are never
- * touched. URLs without a TMDB equivalent are left as they are and reported.
+ * touched. The Trakt posters stay in poster_trakt / season_posters_trakt_json (migration
+ * 0006), which the site tries first; --apply stops if they were not copied there yet.
+ * URLs without a TMDB equivalent are left as they are and reported.
  * The report and the backups go to db/image-repair/ (not versioned).
  */
 
@@ -81,7 +83,19 @@ const TABLES = [
 
 const csv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
+/** Stops when replacing a poster would lose the only copy of its Trakt URL. */
+function assertTraktPostersKept() {
+  const pending = (table, column, copy) => d1(
+    `SELECT COUNT(*) AS n FROM ${table} WHERE ${column} LIKE '%trakt.tv/images/%' AND COALESCE(${copy}, '') = ''`
+  )[0].n;
+  const n = pending('movies_cache', 'poster', 'poster_trakt')
+    + pending('series_cache', 'poster', 'poster_trakt')
+    + pending('series_cache', 'season_posters_json', 'season_posters_trakt_json');
+  if (n) throw new Error(`${n} Trakt posters have no copy: apply migration 0006 first. Nothing was written.`);
+}
+
 async function main() {
+  if (APPLY) assertTraktPostersKept();
   mkdirSync(OUT, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const report = [['table', 'key', 'title', 'column', 'result', 'old', 'new'].join(',')];

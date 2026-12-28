@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS movies_cache (
   overview TEXT,
   rating REAL DEFAULT 0,
   poster TEXT,
+  poster_trakt TEXT,         -- se prueba antes que poster (TMDB)
   thumb TEXT,
   tagline TEXT DEFAULT '',
   certification TEXT DEFAULT '',
@@ -198,6 +199,8 @@ CREATE TABLE IF NOT EXISTS series_cache (
   status TEXT,
   runtime INTEGER DEFAULT 0,
   poster TEXT,
+  poster_trakt TEXT,         -- se prueba antes que poster (TMDB)
+  season_posters_trakt_json TEXT,
   thumb TEXT,
   tagline TEXT DEFAULT '',
   certification TEXT DEFAULT '',

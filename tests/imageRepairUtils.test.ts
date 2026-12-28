@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect } from 'vitest';
 import { batchSql, planMovie, planSeries, seasonsToFetch, toSql, traktImage } from '../db/imageRepairUtils.js';
@@ -26,6 +27,31 @@ const seriesTmdb = {
   aggregate_credits: { cast: [{ id: 12, profile_path: null }, { id: 11, profile_path: '/H.jpg' }] },
   'season/1': { poster_path: '/S1.jpg', episodes: [{ episode_number: 1, still_path: '/E1.jpg' }, { episode_number: 2, still_path: '/E2.jpg' }] },
 };
+
+describe('migration 0006 followed by the repair', () => {
+  it('keeps the Trakt posters apart and leaves TMDB ones as the fallback', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE movies_cache (tmdb_id INTEGER, poster TEXT);
+      CREATE TABLE series_cache (trakt_slug TEXT, poster TEXT, season_posters_json TEXT);`);
+    db.prepare('INSERT INTO movies_cache VALUES (1, ?), (2, ?)').run(dead('m'), `${IMG}/w500/own.jpg`);
+    db.prepare('INSERT INTO series_cache VALUES (?, ?, ?)')
+      .run(seriesRow.trakt_slug, seriesRow.poster, seriesRow.season_posters_json);
+
+    db.exec(readFileSync('db/migrations/0006_trakt_posters.sql', 'utf8'));
+    const { changes } = planSeries(seriesRow, seriesTmdb);
+    const stored = changes.filter(c => ['poster', 'season_posters_json'].includes(c.column));
+    for (const sql of toSql('series_cache', 'trakt_slug', seriesRow.trakt_slug, stored)) db.exec(sql);
+
+    expect(db.prepare('SELECT * FROM series_cache').get()).toMatchObject({
+      poster: `${IMG}/w500/P.jpg`,
+      poster_trakt: dead('p'),
+      season_posters_json: JSON.stringify({ 1: `${IMG}/w500/S1.jpg`, 2: `${IMG}/w500/ok.jpg` }),
+      season_posters_trakt_json: seriesRow.season_posters_json,
+    });
+    const movies = db.prepare('SELECT poster_trakt FROM movies_cache ORDER BY tmdb_id').all();
+    expect(movies.map(m => m.poster_trakt)).toEqual([dead('m'), null]);
+  });
+});
 
 describe('planMovie', () => {
   it('replaces dead URLs, fills empty ones and keeps working ones', () => {

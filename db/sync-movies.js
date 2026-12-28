@@ -6,7 +6,7 @@
  * Default: --local
  */
 import { execSync } from 'node:child_process';
-import { traktImage } from './imageRepairUtils.js';
+import { traktImage, traktPoster } from './imageRepairUtils.js';
 
 const TRAKT_CLIENT_ID = process.env.TRAKT_CLIENT_ID;
 const TRAKT_USERNAME = 'Auferoz';
@@ -127,7 +127,7 @@ async function main() {
           d1(`UPDATE movies_cache SET trakt_id = ${m.ids.trakt}, updated_at = datetime('now') WHERE tmdb_id = ${m.ids.tmdb} AND trakt_id < 0`);
         }
 
-        const sql = `INSERT INTO movies_cache (trakt_id, tmdb_id, imdb_id, title, year, released, runtime, genres, overview, rating, poster, thumb, updated_at) VALUES (${m.ids.trakt}, ${m.ids.tmdb || 'NULL'}, '${esc(m.ids.imdb || '')}', '${esc(title)}', ${m.year || 'NULL'}, '${esc(m.released || '')}', ${m.runtime || 0}, '${esc(genres)}', '${esc(m.overview || '')}', ${rating}, '${esc(poster)}', '${esc(thumb)}', datetime('now')) ON CONFLICT(trakt_id) DO UPDATE SET tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id, title=excluded.title, year=excluded.year, released=excluded.released, runtime=excluded.runtime, genres=excluded.genres, overview=excluded.overview, rating=excluded.rating, poster=COALESCE(NULLIF(excluded.poster, ''), movies_cache.poster), thumb=COALESCE(NULLIF(excluded.thumb, ''), movies_cache.thumb), updated_at=excluded.updated_at`;
+        const sql = `INSERT INTO movies_cache (trakt_id, tmdb_id, imdb_id, title, year, released, runtime, genres, overview, rating, poster, thumb, poster_trakt, updated_at) VALUES (${m.ids.trakt}, ${m.ids.tmdb || 'NULL'}, '${esc(m.ids.imdb || '')}', '${esc(title)}', ${m.year || 'NULL'}, '${esc(m.released || '')}', ${m.runtime || 0}, '${esc(genres)}', '${esc(m.overview || '')}', ${rating}, '${esc(poster)}', '${esc(thumb)}', '${esc(traktPoster(m.images?.poster?.[0]))}', datetime('now')) ON CONFLICT(trakt_id) DO UPDATE SET tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id, title=excluded.title, year=excluded.year, released=excluded.released, runtime=excluded.runtime, genres=excluded.genres, overview=excluded.overview, rating=excluded.rating, poster=COALESCE(NULLIF(excluded.poster, ''), movies_cache.poster), thumb=COALESCE(NULLIF(excluded.thumb, ''), movies_cache.thumb), poster_trakt=COALESCE(NULLIF(excluded.poster_trakt, ''), movies_cache.poster_trakt), updated_at=excluded.updated_at`;
 
         d1(sql);
 

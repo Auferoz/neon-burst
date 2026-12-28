@@ -21,9 +21,11 @@ interface SeriesEntry {
   network: string;
   runtime: number;
   poster: string;
+  poster_trakt: string | null;
   tmdb_id: number;
   imdb_id: string;
   season_poster: string;
+  season_poster_trakt: string;
   rating_tmdb: number | null;
   rating_imdb: number | null;
   rating_personal: number | null;

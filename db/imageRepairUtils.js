@@ -18,10 +18,15 @@ export function isDeadImage(url) {
   }
 }
 
+/** Poster URL from the Trakt API (sometimes without protocol), whatever its host. */
+export function traktPoster(url) {
+  if (!url) return '';
+  return url.startsWith('http') ? url : `https://${url}`;
+}
+
 /** Image URL from the Trakt API, or '' when its host is dead. */
 export function traktImage(url) {
-  if (!url) return '';
-  const full = url.startsWith('http') ? url : `https://${url}`;
+  const full = traktPoster(url);
   return isDeadImage(full) ? '' : full;
 }
 

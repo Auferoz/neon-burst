@@ -5,6 +5,8 @@ import { getSeriesDetail } from '../../services/seriesService';
 import { badgeClass, ratingBands } from '../../utils/ratingBands';
 import SeriesSeasons from '../../components/Vue/SeriesSeasons.vue';
 import SeriesEditButton from '../../components/Vue/SeriesEditButton.vue';
+import FallbackImage from '../../components/Vue/SteamHeaderImage.vue';
+import { posterSources } from '../../utils/mediaImages';
 
 export const prerender = false;
 
@@ -38,6 +40,7 @@ const genres = series.genres ? series.genres.split(',').map(s => s.trim()).filte
 const hasTrailer = !!series.trailer;
 const hasFanart = !!series.fanart;
 const hasMedia = hasTrailer || hasFanart || series.videos.length > 0;
+const posters = posterSources(series.poster_trakt, series.poster);
 const heroImage = series.fanart || series.thumb || '';
 const watchedSeasons = series.watched_entries.map(w => w.season_number);
 
@@ -105,15 +108,20 @@ function formatDate(iso: string): string {
 		<div class="relative z-10 flex flex-col sm:flex-row gap-6 p-6 sm:p-8">
 			<!-- Poster -->
 			<div class="shrink-0 self-center sm:self-start">
-				{series.poster ? (
-					<img
-						src={series.poster}
+				{posters.length ? (
+					<FallbackImage
+						client:load
+						sources={posters}
 						alt={series.title}
 						class="w-36 sm:w-44 rounded-xl object-cover aspect-[2/3] bg-surface-3 shadow-lg shadow-black/30"
 						style={`view-transition-name: series-poster-${series.trakt_slug};`}
 						width="176"
 						height="264"
-					/>
+					>
+						<div slot="fallback" class="w-36 sm:w-44 rounded-xl aspect-[2/3] bg-surface-3 flex items-center justify-center text-text-muted text-sm">
+							?
+						</div>
+					</FallbackImage>
 				) : (
 					<div class="w-36 sm:w-44 rounded-xl aspect-[2/3] bg-surface-3 flex items-center justify-center text-text-muted text-sm">
 						?

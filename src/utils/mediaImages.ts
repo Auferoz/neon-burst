@@ -4,6 +4,9 @@
  * Trakt dejó de servir `media.trakt.tv`: el 2026-12-28 las 1114 URLs distintas
  * del catálogo respondían 404. Por eso una URL de ese host se trata como "sin
  * imagen" en todos lados: no se guarda, no se pide y no pisa una de TMDB.
+ *
+ * Excepción a propósito: el póster principal. Su URL de Trakt se guarda aparte
+ * (`poster_trakt`, `season_posters_trakt_json`) y se prueba antes que la de TMDB.
  */
 
 const DEAD_IMAGE_HOST = /(^|\.)trakt\.(tv|us)$/i;
@@ -24,10 +27,20 @@ export function liveImage(url: string | null | undefined): string {
   return !url || isDeadImage(url) ? '' : url;
 }
 
-/** URL de imagen tal como la manda la API de Trakt (a veces sin protocolo). */
-export function traktImage(url?: string | null): string {
+/** URL de un póster de la API de Trakt (a veces sin protocolo), sin descartar su host. */
+export function traktPoster(url?: string | null): string {
   if (!url) return '';
-  return liveImage(url.startsWith('http') ? url : `https://${url}`);
+  return url.startsWith('http') ? url : `https://${url}`;
+}
+
+/** Imagen de la API de Trakt, o '' si su host está muerto. */
+export function traktImage(url?: string | null): string {
+  return liveImage(traktPoster(url));
+}
+
+/** Póster principal: primero el de Trakt y, si falla, el de TMDB. */
+export function posterSources(trakt: string | null | undefined, tmdb: string | null | undefined): string[] {
+  return [...new Set([trakt || '', liveImage(tmdb)].filter(Boolean))];
 }
 
 /** Fuentes en orden de preferencia, sin vacías, muertas ni repetidas. */

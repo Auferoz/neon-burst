@@ -5,7 +5,7 @@
 
 import { env } from 'cloudflare:workers';
 import { fetchTmdbMovieArt } from './tmdbMovies';
-import { traktImage } from '../utils/mediaImages';
+import { traktImage, traktPoster } from '../utils/mediaImages';
 
 const TRAKT_USERNAME = 'Auferoz';
 const TRAKT_API_URL = 'https://api.trakt.tv';
@@ -189,7 +189,7 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
     CREATE TABLE IF NOT EXISTS movies_cache (
       trakt_id INTEGER PRIMARY KEY, tmdb_id INTEGER, imdb_id TEXT,
       title TEXT NOT NULL, year INTEGER, released TEXT, runtime INTEGER DEFAULT 0,
-      genres TEXT, overview TEXT, rating REAL DEFAULT 0, poster TEXT, thumb TEXT,
+      genres TEXT, overview TEXT, rating REAL DEFAULT 0, poster TEXT, thumb TEXT, poster_trakt TEXT,
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
@@ -237,14 +237,15 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
     const batch = items.slice(i, i + 50);
     const stmt = db.prepare(
       `INSERT INTO movies_cache
-        (trakt_id, tmdb_id, imdb_id, title, year, released, runtime, genres, overview, rating, poster, thumb, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        (trakt_id, tmdb_id, imdb_id, title, year, released, runtime, genres, overview, rating, poster, thumb, poster_trakt, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
        ON CONFLICT(trakt_id) DO UPDATE SET
         tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id, title=excluded.title,
         year=excluded.year, released=excluded.released, runtime=excluded.runtime,
         genres=excluded.genres, overview=excluded.overview, rating=excluded.rating,
         poster=COALESCE(NULLIF(excluded.poster, ''), movies_cache.poster),
         thumb=COALESCE(NULLIF(excluded.thumb, ''), movies_cache.thumb),
+        poster_trakt=COALESCE(NULLIF(excluded.poster_trakt, ''), movies_cache.poster_trakt),
         updated_at=excluded.updated_at`
     );
 
@@ -260,6 +261,7 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
         m.title, m.year || null, m.released || '',
         m.runtime || 0, m.genres?.join(', ') || '', m.overview || '',
         Math.round((m.rating || 0) * 10) / 10, poster, thumb,
+        traktPoster(m.images?.poster?.[0]),
       ));
     }
 

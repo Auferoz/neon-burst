@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { textClass, tmdbImdbBand, averageScore } from '../../utils/ratingBands';
-import { imageSources } from '../../utils/mediaImages';
+import { imageSources, posterSources } from '../../utils/mediaImages';
 import FallbackImage from './SteamHeaderImage.vue';
 
 interface Movie {
@@ -15,6 +15,7 @@ interface Movie {
   genres: string;
   overview: string;
   poster: string;
+  poster_trakt: string | null;
   thumb: string;
   rating_tmdb: number | null;
   rating_imdb: number | null;
@@ -37,7 +38,7 @@ const genres = props.movie.genres
   ? props.movie.genres.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3)
   : [];
 
-const posterSources = computed(() => imageSources(props.movie.poster));
+const posters = computed(() => posterSources(props.movie.poster_trakt, props.movie.poster));
 const backgroundSources = computed(() => imageSources(props.movie.thumb, props.movie.poster));
 
 // Un único badge de promedio en vez de tres scores por separado (TMDB, IMDb,
@@ -76,7 +77,7 @@ const avgLabel = computed(() => `Promedio: ${avgScore.value} de 100 (${avgSource
       <!-- Poster -->
       <div class="shrink-0">
         <FallbackImage
-          :sources="posterSources"
+          :sources="posters"
           :alt="`Poster de ${movie.title}`"
           class="w-20 sm:w-24 rounded-lg object-cover aspect-[2/3] bg-surface-3"
           :style="{ viewTransitionName: `movie-poster-${movie.tmdb_id}` }"

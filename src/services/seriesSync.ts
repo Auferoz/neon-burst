@@ -11,7 +11,7 @@ import {
   fetchTmdbShowBasic, fetchTmdbShowById, fetchTmdbShowBySlug, fetchTmdbTvEnglishTitle, fetchTmdbTvScore,
   TMDB_SOURCE, type TmdbShowBasic,
 } from './tmdbSeries';
-import { traktImage } from '../utils/mediaImages';
+import { traktImage, traktPoster } from '../utils/mediaImages';
 import { seriesSlugCandidates } from '../utils/mediaQuery';
 import { fetchImdbRating } from './omdb';
 
@@ -91,12 +91,12 @@ async function upsertShowBasic(db: D1Database, slug: string, row: {
   trakt_id: number | null; tmdb_id: number | null; imdb_id: string;
   title: string; year: number | null; overview: string; rating: number;
   genres: string; network: string; status: string; runtime: number;
-  poster: string; thumb: string; data_source: string;
+  poster: string; thumb: string; poster_trakt?: string; data_source: string;
 }): Promise<void> {
   await db.prepare(
     `INSERT INTO series_cache
-      (trakt_slug, trakt_id, tmdb_id, imdb_id, title, year, overview, rating, genres, network, status, runtime, poster, thumb, data_source, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      (trakt_slug, trakt_id, tmdb_id, imdb_id, title, year, overview, rating, genres, network, status, runtime, poster, thumb, poster_trakt, data_source, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(trakt_slug) DO UPDATE SET
       trakt_id=excluded.trakt_id, tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id,
       title=excluded.title, year=excluded.year, overview=excluded.overview,
@@ -104,12 +104,13 @@ async function upsertShowBasic(db: D1Database, slug: string, row: {
       status=excluded.status, runtime=excluded.runtime,
       poster=COALESCE(NULLIF(excluded.poster, ''), series_cache.poster),
       thumb=COALESCE(NULLIF(excluded.thumb, ''), series_cache.thumb),
+      poster_trakt=COALESCE(NULLIF(excluded.poster_trakt, ''), series_cache.poster_trakt),
       data_source=excluded.data_source, updated_at=excluded.updated_at`
   ).bind(
     slug, row.trakt_id, row.tmdb_id, row.imdb_id,
     row.title, row.year, row.overview, row.rating,
     row.genres, row.network, row.status, row.runtime,
-    row.poster, row.thumb, row.data_source,
+    row.poster, row.thumb, row.poster_trakt || '', row.data_source,
   ).run();
 
   // Best-effort: no bloquea el alta si TMDB/OMDb fallan o no hay tmdb_id/imdb_id todavía.
@@ -194,6 +195,7 @@ export async function syncSingleShow(db: D1Database, slug: string): Promise<bool
       runtime: show.runtime || 0,
       poster: traktImage(show.images?.poster?.[0]),
       thumb: traktImage(show.images?.fanart?.[0] || show.images?.thumb?.[0]),
+      poster_trakt: traktPoster(show.images?.poster?.[0]),
       data_source: 'trakt',
     });
     await fillMissingArt(db, slug);
@@ -235,7 +237,8 @@ export async function syncSeries(db: D1Database): Promise<{ synced: number; erro
       trakt_slug TEXT PRIMARY KEY, trakt_id INTEGER, tmdb_id INTEGER, imdb_id TEXT,
       title TEXT NOT NULL, year INTEGER, overview TEXT, rating REAL DEFAULT 0,
       genres TEXT, network TEXT, status TEXT, runtime INTEGER DEFAULT 0,
-      poster TEXT, thumb TEXT, updated_at TEXT DEFAULT (datetime('now'))
+      poster TEXT, thumb TEXT, poster_trakt TEXT, season_posters_trakt_json TEXT,
+      updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
 
@@ -273,8 +276,8 @@ export async function syncSeries(db: D1Database): Promise<{ synced: number; erro
     try {
       await db.prepare(
         `INSERT INTO series_cache
-          (trakt_slug, trakt_id, tmdb_id, imdb_id, title, year, overview, rating, genres, network, status, runtime, poster, thumb, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          (trakt_slug, trakt_id, tmdb_id, imdb_id, title, year, overview, rating, genres, network, status, runtime, poster, thumb, poster_trakt, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
          ON CONFLICT(trakt_slug) DO UPDATE SET
           trakt_id=excluded.trakt_id, tmdb_id=excluded.tmdb_id, imdb_id=excluded.imdb_id,
           title=excluded.title, year=excluded.year, overview=excluded.overview,
@@ -282,13 +285,14 @@ export async function syncSeries(db: D1Database): Promise<{ synced: number; erro
           status=excluded.status, runtime=excluded.runtime,
           poster=COALESCE(NULLIF(excluded.poster, ''), series_cache.poster),
           thumb=COALESCE(NULLIF(excluded.thumb, ''), series_cache.thumb),
+          poster_trakt=COALESCE(NULLIF(excluded.poster_trakt, ''), series_cache.poster_trakt),
           updated_at=excluded.updated_at`
       ).bind(
         row.trakt_slug, show.ids.trakt, show.ids.tmdb || null, show.ids.imdb || '',
         show.title, show.year || null, show.overview || '',
         Math.round((show.rating || 0) * 10) / 10,
         show.genres?.join(', ') || '', show.network || '', show.status || '',
-        show.runtime || 0, poster, thumb,
+        show.runtime || 0, poster, thumb, traktPoster(show.images?.poster?.[0]),
       ).run();
       await fillMissingArt(db, row.trakt_slug);
       synced++;

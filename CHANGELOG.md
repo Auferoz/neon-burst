@@ -6,6 +6,9 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.25.1 — 2026-12-28
+- Películas y series: el póster principal se pide primero a Trakt y, si no carga, se usa el de TMDB. Vale para las tarjetas y para las fichas; el resto de las imágenes sigue viniendo de TMDB
+
 ## 1.25.0 — 2026-12-28
 - Seguridad: agregar, editar o borrar cualquier dato del sitio ahora pide el PIN (el mismo de Streaming, TodoList y Manga). Antes cualquiera podía hacerlo sin clave. Ver el sitio sigue siendo libre
 - El PIN se pide en una ventana al guardar, sin perder lo escrito, y vale por 8 horas en ese navegador

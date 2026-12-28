@@ -22,6 +22,7 @@ interface Movie {
   genres: string;
   overview: string;
   poster: string;
+  poster_trakt: string | null;
   rating_tmdb: number | null;
   rating_imdb: number | null;
   rating_personal: number | null;

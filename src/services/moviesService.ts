@@ -58,7 +58,10 @@ export interface MovieDetail {
   genres: string;
   overview: string;
   rating: number;
+  /** Póster de TMDB. */
   poster: string;
+  /** Póster de Trakt: se prueba antes que `poster`. */
+  poster_trakt: string | null;
   thumb: string;
   tagline: string;
   certification: string;
@@ -98,7 +101,10 @@ export interface MovieListItem {
   genres: string;
   overview: string;
   rating: number;
+  /** Póster de TMDB. */
   poster: string;
+  /** Póster de Trakt: se prueba antes que `poster`. */
+  poster_trakt: string | null;
   thumb: string;
   rating_tmdb: number | null;
   rating_imdb: number | null;
@@ -119,7 +125,7 @@ export async function getAllMovies(db: D1Database): Promise<MovieListItem[]> {
        w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at,
        COALESCE(w.trakt_id, c.trakt_id) AS trakt_id,
        c.tmdb_id, c.imdb_id, c.title, c.year, c.released, c.runtime,
-       c.genres, c.overview, c.rating, c.poster, c.thumb,
+       c.genres, c.overview, c.rating, c.poster, c.poster_trakt, c.thumb,
        c.rating_tmdb, c.rating_imdb, p.rating_personal
      FROM movies_watched w
      JOIN movies_cache c ON c.tmdb_id = w.tmdb_id
@@ -311,7 +317,7 @@ export async function getMovieEntry(
        w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at,
        COALESCE(w.trakt_id, c.trakt_id) AS trakt_id,
        c.tmdb_id, c.imdb_id, c.title, c.year, c.released, c.runtime,
-       c.genres, c.overview, c.rating, c.poster, c.thumb,
+       c.genres, c.overview, c.rating, c.poster, c.poster_trakt, c.thumb,
        c.rating_tmdb, c.rating_imdb, p.rating_personal
      FROM movies_watched w
      JOIN movies_cache c ON c.tmdb_id = w.tmdb_id
@@ -613,6 +619,7 @@ function rowToMovieDetail(row: Record<string, unknown>, ratingPersonal: number |
     overview: (row.overview as string) || '',
     rating: (row.rating as number) || 0,
     poster: liveImage(row.poster as string),
+    poster_trakt: (row.poster_trakt as string | null) ?? null,
     thumb: liveImage(row.thumb as string),
     tagline: (row.tagline as string) || '',
     certification: (row.certification as string) || '',
