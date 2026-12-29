@@ -7,6 +7,7 @@ import {
   type CreateMovieError,
 } from '../../../services/moviesService';
 import { validateRatingPersonal } from '../../../services/movieScores';
+import { parseWatchedYear } from '../../../utils/watchedYear';
 
 export const prerender = false;
 
@@ -39,8 +40,9 @@ export const POST: APIRoute = async ({ request }) => {
     rating_personal?: number | null;
   };
 
-  if (!data.query || !data.year_watched) {
-    return json({ error: 'query y year_watched son obligatorios' }, 400);
+  const yearWatched = parseWatchedYear(data.year_watched);
+  if (!data.query || yearWatched === null) {
+    return json({ error: 'query y year_watched (0 = sin año) son obligatorios' }, 400);
   }
 
   let ratingPersonal: number | null = null;
@@ -53,7 +55,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const entry = await createMovieEntry(env.DB, {
       query: data.query,
-      year_watched: Number(data.year_watched),
+      year_watched: yearWatched,
       platform: data.platform,
       rating_personal: ratingPersonal,
     });

@@ -1,3 +1,5 @@
+import { isWatchedYear } from '../utils/watchedYear';
+
 /**
  * Helpers puros para los scores de películas (TMDB, IMDb, personal), todos en
  * escala 0-100. Sin `import ... from 'cloudflare:workers'` a propósito: así
@@ -111,7 +113,7 @@ export type MovieWatchedUpdateValidation =
  * Valida el body de `PUT /api/movies/[id]` (por `watched_id`).
  * Solo `year_watched` y `platform` son editables; cualquier otro campo del
  * body se ignora en vez de rechazar la request (allowlist, no blocklist).
- * `year_watched` tiene que ser un entero de 4 dígitos; `platform` se recorta.
+ * `year_watched` tiene que ser un año de 4 dígitos, o 0 si no se sabe; `platform` se recorta.
  */
 export function validateMovieWatchedUpdate(body: unknown): MovieWatchedUpdateValidation {
   if (typeof body !== 'object' || body === null) {
@@ -123,8 +125,8 @@ export function validateMovieWatchedUpdate(body: unknown): MovieWatchedUpdateVal
 
   if ('year_watched' in data) {
     const year = data.year_watched;
-    if (typeof year !== 'number' || !Number.isInteger(year) || year < 1000 || year > 9999) {
-      return { ok: false, error: 'year_watched debe ser un año de 4 dígitos' };
+    if (!isWatchedYear(year)) {
+      return { ok: false, error: 'year_watched debe ser un año de 4 dígitos, o 0 si no se sabe' };
     }
     value.year_watched = year;
   }

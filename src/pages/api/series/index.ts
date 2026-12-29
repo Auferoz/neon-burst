@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { getAllSeries, createSeriesEntry } from '../../../services/seriesService';
 import { syncShowByTmdbId, syncSingleShow, type TraktRequestError } from '../../../services/seriesSync';
 import { parseSeriesQuery } from '../../../utils/mediaQuery';
+import { parseWatchedYear } from '../../../utils/watchedYear';
 
 export const prerender = false;
 
@@ -19,8 +20,9 @@ export const GET: APIRoute = async () => {
 export const POST: APIRoute = async ({ request }) => {
   const data = await request.json();
 
-  if (!data.trakt_slug || !data.season_number || !data.year_watched) {
-    return new Response(JSON.stringify({ error: 'trakt_slug, season_number y year_watched son obligatorios' }), {
+  const yearWatched = parseWatchedYear(data.year_watched);
+  if (!data.trakt_slug || !data.season_number || yearWatched === null) {
+    return new Response(JSON.stringify({ error: 'trakt_slug, season_number y year_watched (0 = sin año) son obligatorios' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -68,7 +70,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    const entry = await createSeriesEntry(env.DB, { ...data, trakt_slug: slug });
+    const entry = await createSeriesEntry(env.DB, { ...data, trakt_slug: slug, year_watched: yearWatched });
     return new Response(JSON.stringify(entry), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },

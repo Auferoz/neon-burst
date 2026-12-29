@@ -6,6 +6,7 @@ import SyncButton from './SyncButton.vue';
 import IconGrid from '../Icons/IconGrid.vue';
 import IconClock from '../Icons/IconClock.vue';
 import IconStar from '../Icons/IconStar.vue';
+import { watchedYearLabel } from '../../utils/watchedYear';
 
 interface Movie {
   watched_id: number;
@@ -42,11 +43,11 @@ const searchQuery = ref('');
 const filterYear = ref(String(new Date().getFullYear()));
 const filterGenre = ref('');
 
-// Unique watched years, sorted desc
+// Unique watched years, sorted desc: "Sin año" (0) goes last
 const allYears = computed(() => {
   const years = new Set<string>();
   for (const m of movies.value) {
-    if (m.year_watched) years.add(String(m.year_watched));
+    years.add(String(m.year_watched));
   }
   return [...years].sort((a, b) => Number(b) - Number(a));
 });
@@ -255,7 +256,7 @@ onMounted(fetchMovies);
           class="bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-neon-emerald/40 transition-colors cursor-pointer"
         >
           <option value="">Todos los años</option>
-          <option v-for="y in allYears" :key="y" :value="y">{{ y }}</option>
+          <option v-for="y in allYears" :key="y" :value="y">{{ watchedYearLabel(Number(y)) }}</option>
         </select>
         <select
           v-model="filterGenre"

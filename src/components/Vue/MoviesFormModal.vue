@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import WatchedYearInput from './WatchedYearInput.vue';
 import { pinFetch } from '../../utils/pinFetch';
+import { watchedYearLabel } from '../../utils/watchedYear';
 
 interface MoviePreview {
   tmdb_id: number;
@@ -81,8 +83,8 @@ async function save() {
     error.value = 'Busca la película antes de guardar';
     return;
   }
-  if (!yearWatched.value) {
-    error.value = 'El año es obligatorio';
+  if (yearWatched.value === '') {
+    error.value = 'Escribe el año o marca "Sin año"';
     return;
   }
 
@@ -206,7 +208,7 @@ function onBackdrop(e: MouseEvent) {
                 v-if="preview.watched_years.length"
                 class="text-[11px] text-neon-yellow mt-1.5"
               >
-                Ya registrada en: {{ preview.watched_years.join(', ') }}
+                Ya registrada en: {{ preview.watched_years.map(watchedYearLabel).join(', ') }}
               </p>
             </div>
           </div>
@@ -215,15 +217,7 @@ function onBackdrop(e: MouseEvent) {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label for="movie-year" class="block text-xs text-text-muted mb-1">Año visto *</label>
-              <input
-                id="movie-year"
-                v-model="yearWatched"
-                type="number"
-                min="1900"
-                max="2100"
-                required
-                class="w-full bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-neon-emerald/50 focus:ring-1 focus:ring-neon-emerald/20 transition-colors"
-              />
+              <WatchedYearInput id="movie-year" v-model="yearWatched" accent="emerald" tall />
             </div>
             <div>
               <label for="movie-platform" class="block text-xs text-text-muted mb-1">Plataforma</label>

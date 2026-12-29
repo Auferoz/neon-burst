@@ -6,6 +6,11 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.29.0 — 2026-12-29
+- Películas y series: ahora se puede guardar algo como visto "Sin año", para lo que viste hace tiempo y no sabes cuándo. Es una opción más en los filtros, después de los años, y se marca con una casilla al agregar o editar
+- La app NeonBurst para Windows también podrá guardar títulos sin año
+- Al editar, un año vacío o que no es válido ya no se guarda: el sitio pide escribirlo o marcar "Sin año"
+
 ## 1.28.1 — 2026-12-29
 - Series: las fichas ahora se ponen al día solas. Antes se guardaban en la primera visita y no cambiaban más, así que una temporada guardada antes de su estreno se quedaba con "Episode 1" y sin imágenes
 - Al visitar la ficha se completan desde TMDB los nombres y las capturas que faltan, y se suman los episodios y las temporadas nuevos, sin cambiar lo que ya estaba bien. Las series en emisión se revisan una vez al día y las terminadas, una vez al mes

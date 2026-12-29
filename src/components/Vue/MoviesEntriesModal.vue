@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue';
+import WatchedYearInput from './WatchedYearInput.vue';
 import { pinFetch } from '../../utils/pinFetch';
+import { watchedYearLabel } from '../../utils/watchedYear';
 
 interface MovieWatchedRow {
   watched_id: number;
@@ -39,7 +41,8 @@ function toValueOrNull(v: number | ''): number | null {
 }
 
 // ── Viewings list ──
-interface EditableRow extends MovieWatchedRow {
+interface EditableRow extends Omit<MovieWatchedRow, 'year_watched'> {
+  year_watched: number | '';
   saving: boolean;
   confirmingDelete: boolean;
   deleting: boolean;
@@ -102,6 +105,11 @@ async function saveScore() {
 }
 
 async function saveRow(row: EditableRow) {
+  // An empty year must never be saved as "no year"
+  if (row.year_watched === '') {
+    row.error = 'Escribe el año o marca "Sin año"';
+    return;
+  }
   row.saving = true;
   row.error = '';
   try {
@@ -109,7 +117,7 @@ async function saveRow(row: EditableRow) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        year_watched: Number(row.year_watched),
+        year_watched: row.year_watched,
         platform: row.platform.trim(),
       }),
     });
@@ -258,13 +266,13 @@ function onKeydown(e: KeyboardEvent) {
                 class="border border-border-default rounded-xl p-4 space-y-3"
               >
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold text-neon-emerald">{{ row.year_watched }}</span>
+                  <span class="text-xs font-semibold text-neon-emerald">{{ watchedYearLabel(row.year_watched) }}</span>
                   <button
                     v-if="!row.confirmingDelete"
                     type="button"
                     @click="row.confirmingDelete = true"
                     class="text-[11px] text-neon-pink hover:underline cursor-pointer"
-                    :aria-label="`Eliminar visionado de ${row.year_watched}`"
+                    :aria-label="`Eliminar visionado de ${watchedYearLabel(row.year_watched)}`"
                   >
                     Eliminar
                   </button>
@@ -280,7 +288,7 @@ function onKeydown(e: KeyboardEvent) {
                   class="flex items-center justify-between gap-3 bg-neon-pink/10 border border-neon-pink/20 rounded-lg px-3 py-2"
                   role="alert"
                 >
-                  <span class="text-xs text-text-primary">¿Eliminar el visionado de {{ row.year_watched }}?</span>
+                  <span class="text-xs text-text-primary">¿Eliminar el visionado de {{ watchedYearLabel(row.year_watched) }}?</span>
                   <div class="flex gap-2 shrink-0">
                     <button
                       type="button"
@@ -294,7 +302,7 @@ function onKeydown(e: KeyboardEvent) {
                       type="button"
                       @click="deleteRow(row)"
                       :disabled="row.deleting"
-                      :aria-label="`Confirmar eliminación del visionado de ${row.year_watched}`"
+                      :aria-label="`Confirmar eliminación del visionado de ${watchedYearLabel(row.year_watched)}`"
                       class="px-3 py-1.5 text-xs font-medium text-neon-pink border border-neon-pink/30 rounded-lg hover:bg-neon-pink/20 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {{ row.deleting ? 'Eliminando...' : 'Sí, eliminar' }}
@@ -305,14 +313,7 @@ function onKeydown(e: KeyboardEvent) {
                 <div v-else class="grid grid-cols-2 gap-3">
                   <div>
                     <label :for="`movie-entry-year-${row.watched_id}`" class="block text-[11px] text-text-muted mb-1">Año visto</label>
-                    <input
-                      :id="`movie-entry-year-${row.watched_id}`"
-                      v-model="row.year_watched"
-                      type="number"
-                      min="1900"
-                      max="2100"
-                      class="w-full bg-surface-2 border border-border-input rounded-lg px-2.5 py-1.5 text-sm text-text-primary focus:outline-none focus:border-neon-emerald/50 transition-colors"
-                    />
+                    <WatchedYearInput :id="`movie-entry-year-${row.watched_id}`" v-model="row.year_watched" accent="emerald" />
                   </div>
                   <div>
                     <label :for="`movie-entry-platform-${row.watched_id}`" class="block text-[11px] text-text-muted mb-1">Plataforma</label>

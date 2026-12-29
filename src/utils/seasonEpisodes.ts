@@ -1,3 +1,5 @@
+import { isWatchedYear } from './watchedYear';
+
 /** Pure rules for the watched episodes of a season. No astro/cloudflare imports. */
 
 export interface WatchedEpisode {
@@ -32,7 +34,7 @@ export function parseSeasonProgress(
   const { tmdb_id, season_number, year_watched, platform = '', episodes } = data as Record<string, unknown>;
 
   if (!isCount(tmdb_id) || !isCount(season_number)) return fail('tmdb_id y season_number son obligatorios');
-  if (!isCount(year_watched) || year_watched < 1900 || year_watched > 9999) return fail('year_watched no es un año válido');
+  if (!isWatchedYear(year_watched)) return fail('year_watched no es un año válido');
   if (typeof platform !== 'string') return fail('platform debe ser texto');
   if (!Array.isArray(episodes) || episodes.length > MAX_EPISODES) return fail('episodes debe ser una lista de episodios');
 

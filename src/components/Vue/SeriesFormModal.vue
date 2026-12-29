@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
+import WatchedYearInput from './WatchedYearInput.vue';
 import { pinFetch } from '../../utils/pinFetch';
 import { SERIES_STATUS_OPTIONS } from '../../utils/seriesFormOptions';
 
@@ -67,8 +68,8 @@ async function save() {
     error.value = 'La temporada es obligatoria';
     return;
   }
-  if (!form.value.year_watched) {
-    error.value = 'El año es obligatorio';
+  if (form.value.year_watched === '') {
+    error.value = 'Escribe el año o marca "Sin año"';
     return;
   }
 
@@ -183,15 +184,7 @@ function onBackdrop(e: MouseEvent) {
             </div>
             <div>
               <label for="series-year" class="block text-xs text-text-muted mb-1">Año visto *</label>
-              <input
-                id="series-year"
-                v-model="form.year_watched"
-                type="number"
-                min="2000"
-                required
-                class="w-full bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-neon-indigo/50 focus:ring-1 focus:ring-neon-indigo/20 transition-colors"
-                :placeholder="String(new Date().getFullYear())"
-              />
+              <WatchedYearInput id="series-year" v-model="form.year_watched" accent="indigo" tall />
             </div>
           </div>
 

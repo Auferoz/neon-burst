@@ -6,6 +6,7 @@ import SyncButton from './SyncButton.vue';
 import IconGrid from '../Icons/IconGrid.vue';
 import IconClock from '../Icons/IconClock.vue';
 import IconStar from '../Icons/IconStar.vue';
+import { watchedYearLabel } from '../../utils/watchedYear';
 
 interface SeriesEntry {
   id: number;
@@ -43,7 +44,7 @@ const filterStatus = ref('');
 // Modal state (Agregar only — editing happens from the series detail page)
 const showModal = ref(false);
 
-// Unique years from year_watched, sorted desc
+// Unique years from year_watched, sorted desc: "Sin año" (0) goes last
 const allYears = computed(() => {
   const years = new Set<number>();
   for (const s of series.value) years.add(s.year_watched);
@@ -281,7 +282,7 @@ onMounted(fetchSeries);
           class="bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-neon-indigo/40 transition-colors cursor-pointer"
         >
           <option value="">Todos los años</option>
-          <option v-for="y in allYears" :key="y" :value="String(y)">{{ y }}</option>
+          <option v-for="y in allYears" :key="y" :value="String(y)">{{ watchedYearLabel(y) }}</option>
         </select>
         <select
           v-model="filterPlatform"

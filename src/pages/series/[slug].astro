@@ -7,6 +7,7 @@ import SeriesSeasons from '../../components/Vue/SeriesSeasons.vue';
 import SeriesEditButton from '../../components/Vue/SeriesEditButton.vue';
 import FallbackImage from '../../components/Vue/SteamHeaderImage.vue';
 import { posterSources } from '../../utils/mediaImages';
+import { watchedYearLabel } from '../../utils/watchedYear';
 
 export const prerender = false;
 
@@ -428,7 +429,7 @@ function formatDate(iso: string): string {
 										</svg>
 									</div>
 									<div class="text-[11px] text-text-muted">
-										{w.year_watched} {w.platform && `· ${w.platform}`}
+										{watchedYearLabel(w.year_watched)} {w.platform && `· ${w.platform}`}
 									</div>
 								</a>
 								<span class:list={[

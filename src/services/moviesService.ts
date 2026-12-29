@@ -8,6 +8,7 @@ import { parseMediaQuery } from '../utils/mediaQuery';
 import { blankDeadImages, fillHeadshots, fillImages, liveImage, traktImage } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores, validateRatingPersonal } from './movieScores';
+import { watchedYearLabel } from '../utils/watchedYear';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
 
@@ -289,7 +290,7 @@ export async function createMovieEntry(
     ).bind(tmdbId, slug, data.year_watched, data.platform || null).run();
   } catch (e) {
     if ((e as Error).message.includes('UNIQUE')) {
-      throw new CreateMovieFailure('duplicate', `Esa película ya está registrada en ${data.year_watched}`);
+      throw new CreateMovieFailure('duplicate', `Esa película ya está registrada en "${watchedYearLabel(data.year_watched)}"`);
     }
     throw e;
   }

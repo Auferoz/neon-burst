@@ -1,12 +1,19 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { updateSeriesEntry, deleteSeriesEntry } from '../../../services/seriesService';
+import { isWatchedYear } from '../../../utils/watchedYear';
 
 export const prerender = false;
 
 export const PUT: APIRoute = async ({ params, request }) => {
   const id = Number(params.id);
   const data = await request.json();
+  if ('year_watched' in data && !isWatchedYear(data.year_watched)) {
+    return new Response(JSON.stringify({ error: 'year_watched debe ser un año de 4 dígitos, o 0 si no se sabe' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const entry = await updateSeriesEntry(env.DB, id, data);
 
   if (!entry) {

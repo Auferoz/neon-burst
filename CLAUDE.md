@@ -300,7 +300,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 
 **Movies tables**:
 - **movies_cache** — **Solo metadata** (trakt_id PK, `tmdb_id` UNIQUE, poster, thumb, genres, rating, más columnas de detalle: tagline, certification, cast_json, videos_json, images_json, `data_source` (`'trakt' | 'tmdb'`), detail_fetched_at). Ya **no** tiene `list_slug` / `list_order` / `listed_at`: eso vive en `movies_watched`. `rating_tmdb` / `rating_imdb` (0-100, `vote_average * 10` / `imdbRating * 10` vía OMDb) y `ratings_fetched_at` se refrescan solos si tienen más de 30 días al visitar la ficha (`getMovieById`), aparte del `detail_fetched_at` de Trakt/TMDB
-- **movies_watched** — Las películas vistas (`tmdb_id` + `year_watched` UNIQUE, `trakt_id` nullable, `trakt_slug`, `platform`, `source` `'trakt' | 'manual'`, `listed_at`). Es el equivalente de `series_watched`, y lo que permite que una película figure en más de un año
+- **movies_watched** — Las películas vistas (`tmdb_id` + `year_watched` UNIQUE, `year_watched` 0 = "Sin año", ver `src/utils/watchedYear.ts`, `trakt_id` nullable, `trakt_slug`, `platform`, `source` `'trakt' | 'manual'`, `listed_at`). Es el equivalente de `series_watched`, y lo que permite que una película figure en más de un año
 - **movies_lists** — Movie list metadata (slug PK, description, item_count)
 - **movies_personal** — Score personal 0-100 (`tmdb_id` PK, `rating_personal` NOT NULL). Una fila por película, no por año visto: un rewatch en otro año muestra el mismo score. Se edita desde `MovieScoreEditor.vue` (`PUT /api/movies/score/[tmdbId]`) o desde `MoviesFormModal.vue` al dar de alta. El viejo `movies_cache.rating` (0-10, de Trakt/TMDB) sigue en la base pero **ya no se muestra**: la UI usa `rating_tmdb`/`rating_imdb`/`rating_personal`
 
@@ -315,7 +315,7 @@ y se pierde el lote entero de 50.
 
 **Series tables**:
 - **series_cache** — Cached series data (trakt_slug PK, poster, thumb, genres, `rating` de Trakt/TMDB 0-10 — se guarda pero **ya no se muestra**, plus detail columns: tagline, certification, cast_json, videos_json, images_json, seasons_json, `season_posters_json` (mapa `{"1":"url"}`), `data_source` (`'trakt' | 'tmdb'`), detail_fetched_at). `rating_tmdb` / `rating_imdb` (0-100, `vote_average * 10` / `imdbRating * 10` vía OMDb) y `ratings_fetched_at` se rellenan al dar de alta la serie (`syncSingleShow`, best-effort, no bloquea el alta) y se refrescan solos si tienen más de 30 días al visitar la ficha (`getSeriesDetail`); ese mismo refresh completa `tmdb_id`/`imdb_id` si faltaban
-- **series_watched** — User's watched entries (trakt_slug + season_number UNIQUE, year_watched, platform, status_viewed)
+- **series_watched** — User's watched entries (trakt_slug + season_number UNIQUE, year_watched (0 = "Sin año"), platform, status_viewed)
 - **series_episodes** — Episodios vistos (`0007_series_episodes`; PK trakt_slug + season_number + episode_number, `watched_on` nullable). Los escribe la app de Windows; el estado de la temporada sigue en `series_watched` y sale de `seasonStatus()` (`src/utils/seasonEpisodes.ts`, testeado): una temporada marcada `completed` a mano no se reabre al agregar episodios, solo al desmarcar uno
 - **series_personal** — Score personal 0-100 (`trakt_slug` PK, `rating_personal` NOT NULL). Una fila por serie, no por temporada: todas las temporadas de un mismo show comparten el mismo score. Se edita desde `SeriesEntriesModal.vue` (`PUT /api/series/score/[slug]`)
 
