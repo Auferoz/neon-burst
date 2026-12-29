@@ -79,6 +79,9 @@ export interface SeriesEntry extends SeriesWatchedRow {
  * Todas las temporadas vistas. `rating_personal` sale de series_personal, con
  * LEFT JOIN por trakt_slug: es un score por serie, así que todas las
  * temporadas de un mismo show comparten el mismo valor.
+ *
+ * Dentro de cada año va primero lo último visto: el día del último episodio
+ * o, si no hay ninguno con fecha, el día en que se agregó la temporada.
  */
 export async function getAllSeries(db: D1Database): Promise<SeriesEntry[]> {
   const { results } = await db.prepare(`
@@ -88,7 +91,11 @@ export async function getAllSeries(db: D1Database): Promise<SeriesEntry[]> {
     FROM series_watched w
     LEFT JOIN series_cache c ON w.trakt_slug = c.trakt_slug
     LEFT JOIN series_personal p ON p.trakt_slug = w.trakt_slug
-    ORDER BY w.year_watched DESC, w.created_at DESC
+    LEFT JOIN (
+      SELECT trakt_slug, season_number, MAX(watched_on) AS last_day
+      FROM series_episodes GROUP BY trakt_slug, season_number
+    ) e ON e.trakt_slug = w.trakt_slug AND e.season_number = w.season_number
+    ORDER BY w.year_watched DESC, COALESCE(e.last_day, date(w.created_at)) DESC, w.created_at DESC
   `).all<SeriesEntry & { season_posters_json?: string; season_posters_trakt_json?: string }>();
 
   // Resolve season-specific posters for each entry

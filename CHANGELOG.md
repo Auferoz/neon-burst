@@ -6,6 +6,10 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.29.1 — 2026-12-29
+- Series: dentro de cada año, la lista muestra primero lo último que viste. Antes iba primero lo último que se había agregado al sitio, así que una temporada vista en mayo y agregada hoy quedaba arriba de todo
+- Si una temporada no tiene capítulos con fecha, sigue contando el día en que se agregó
+
 ## 1.29.0 — 2026-12-29
 - Películas y series: ahora se puede guardar algo como visto "Sin año", para lo que viste hace tiempo y no sabes cuándo. Es una opción más en los filtros, después de los años, y se marca con una casilla al agregar o editar
 - La app NeonBurst para Windows también podrá guardar títulos sin año
