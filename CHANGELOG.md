@@ -6,6 +6,10 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.28.1 — 2026-12-29
+- Series: las fichas ahora se ponen al día solas. Antes se guardaban en la primera visita y no cambiaban más, así que una temporada guardada antes de su estreno se quedaba con "Episode 1" y sin imágenes
+- Al visitar la ficha se completan desde TMDB los nombres y las capturas que faltan, y se suman los episodios y las temporadas nuevos, sin cambiar lo que ya estaba bien. Las series en emisión se revisan una vez al día y las terminadas, una vez al mes
+
 ## 1.28.0 — 2026-12-28
 - La app NeonBurst para Windows ahora puede agregar series nuevas a Pendientes: el sitio le entrega los capítulos de cada serie, con su título y su fecha de estreno según TMDB
 - Con esos mismos datos, la app se entera sola de los capítulos y temporadas nuevos

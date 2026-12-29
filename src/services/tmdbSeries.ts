@@ -399,6 +399,8 @@ async function fetchTmdbVideos(tmdbId: number): Promise<Video[]> {
   return pick(await tmdbFetch<VideoResults>(`/tv/${tmdbId}/videos`, '', 'en-US'));
 }
 
+type TmdbSeasonSummary = NonNullable<TmdbTvShow['seasons']>[number];
+
 interface TmdbSeasonDetail {
   season_number: number;
   name: string;
@@ -418,41 +420,62 @@ interface TmdbSeasonDetail {
 }
 
 /** Trae cada temporada con sus episodios (TMDB requiere una petición por temporada). */
-async function fetchTmdbSeasons(
-  tmdbId: number,
-  summary: Array<{ season_number: number; name: string; episode_count: number; overview: string; poster_path?: string | null }>
-): Promise<Season[]> {
+async function fetchTmdbSeasons(tmdbId: number, summary: TmdbSeasonSummary[]): Promise<Season[]> {
   const wanted = summary.filter(s => s.season_number > 0); // excluir especiales
   const seasons: Season[] = [];
 
-  for (const s of wanted) {
-    const detail = await tmdbFetch<TmdbSeasonDetail>(`/tv/${tmdbId}/season/${s.season_number}`);
-
-    const episodes = (detail?.episodes || []).map(e => ({
-      number: e.episode_number,
-      title: e.name || '',
-      overview: e.overview || '',
-      rating: Math.round((e.vote_average || 0) * 10) / 10,
-      runtime: e.runtime || 0,
-      first_aired: e.air_date || '',
-      screenshot: tmdbImage(e.still_path, 'w300'),
-      episode_type: e.episode_type || 'standard',
-    }));
-
-    const today = new Date().toISOString().slice(0, 10);
-    seasons.push({
-      number: s.season_number,
-      title: detail?.name || s.name || `Temporada ${s.season_number}`,
-      episode_count: s.episode_count || episodes.length,
-      aired_episodes: episodes.filter(e => e.first_aired && e.first_aired <= today).length,
-      rating: Math.round((detail?.vote_average || 0) * 10) / 10,
-      overview: detail?.overview || s.overview || '',
-      poster: tmdbImage(detail?.poster_path ?? s.poster_path, 'w500'),
-      episodes,
-    });
-  }
+  for (const s of wanted) seasons.push(toSeason(s, await fetchTmdbSeason(tmdbId, s.season_number)));
 
   return seasons;
+}
+
+const fetchTmdbSeason = (tmdbId: number, number: number) =>
+  tmdbFetch<TmdbSeasonDetail>(`/tv/${tmdbId}/season/${number}`);
+
+/**
+ * Estado de la serie y solo las temporadas que elija `pick` entre las que
+ * tiene TMDB. Todo o nada: null si falla cualquiera de las peticiones.
+ */
+export async function fetchTmdbSeasonUpdate(
+  tmdbId: number,
+  pick: (available: number[]) => number[],
+): Promise<{ status: string; seasons: Season[] } | null> {
+  const show = await tmdbFetch<TmdbTvShow>(`/tv/${tmdbId}`);
+  if (!show) return null;
+  const summary = show.seasons || [];
+  const wanted = new Set(pick(summary.map(s => s.season_number)));
+
+  const seasons = await Promise.all(summary.filter(s => wanted.has(s.season_number)).map(async s => {
+    const detail = await fetchTmdbSeason(tmdbId, s.season_number);
+    return detail && toSeason(s, detail);
+  }));
+  if (seasons.some(s => !s)) return null;
+  return { status: normalizeStatus(show.status), seasons: seasons as Season[] };
+}
+
+function toSeason(s: TmdbSeasonSummary, detail: TmdbSeasonDetail | null): Season {
+  const episodes = (detail?.episodes || []).map(e => ({
+    number: e.episode_number,
+    title: e.name || '',
+    overview: e.overview || '',
+    rating: Math.round((e.vote_average || 0) * 10) / 10,
+    runtime: e.runtime || 0,
+    first_aired: e.air_date || '',
+    screenshot: tmdbImage(e.still_path, 'w300'),
+    episode_type: e.episode_type || 'standard',
+  }));
+
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    number: s.season_number,
+    title: detail?.name || s.name || `Temporada ${s.season_number}`,
+    episode_count: s.episode_count || episodes.length,
+    aired_episodes: episodes.filter(e => e.first_aired && e.first_aired <= today).length,
+    rating: Math.round((detail?.vote_average || 0) * 10) / 10,
+    overview: detail?.overview || s.overview || '',
+    poster: tmdbImage(detail?.poster_path ?? s.poster_path, 'w500'),
+    episodes,
+  };
 }
 
 /**

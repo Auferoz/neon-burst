@@ -4,10 +4,11 @@
  */
 
 import { env } from 'cloudflare:workers';
-import { fetchTmdbShowDetail, fetchTmdbTvImdbId, fetchTmdbTvScore, resolveTmdbTvId, TMDB_SOURCE } from './tmdbSeries';
+import { fetchTmdbSeasonUpdate, fetchTmdbShowDetail, fetchTmdbTvImdbId, fetchTmdbTvScore, resolveTmdbTvId, TMDB_SOURCE } from './tmdbSeries';
 import { blankDeadImages, fillHeadshots, fillImages, fillSeasonImages, liveImage, traktImage, traktPoster } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores } from './movieScores';
+import { isDetailStale, mergeSeasons, seasonsToRefresh } from '../utils/seasonRefresh';
 import { getWatchedEpisodes, type WatchedEpisodeRow } from './seriesEpisodes';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
@@ -470,6 +471,8 @@ export async function getSeriesDetail(db: D1Database, slug: string): Promise<Ser
     await fetchSeriesDetail(db, slug, row.tmdb_id as number);
     const updated = await db.prepare('SELECT * FROM series_cache WHERE trakt_slug = ?').bind(slug).first<Record<string, unknown>>();
     if (updated) row = updated;
+  } else {
+    row = { ...row, ...await refreshSeasonsIfStale(db, slug, row) };
   }
 
   const scores = await refreshSeriesScoresIfStale(
@@ -492,6 +495,59 @@ export async function getSeriesDetail(db: D1Database, slug: string): Promise<Ser
     .bind(slug).first<{ rating_personal: number }>();
 
   return rowToSeriesDetail(db, row, personal?.rating_personal ?? null);
+}
+
+/**
+ * El detalle se guarda en la primera visita: sin esto, una temporada guardada
+ * antes de su estreno se quedaba para siempre con "Episode 1" y sin capturas.
+ * Completa desde TMDB lo que falta y suma episodios y temporadas nuevas, sin
+ * pisar lo que ya estaba bien. Si TMDB falla no toca nada y reintenta en la
+ * próxima visita. Devuelve las columnas que cambiaron.
+ */
+async function refreshSeasonsIfStale(
+  db: D1Database,
+  slug: string,
+  row: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const tmdbId = row.tmdb_id as number | null;
+  if (!tmdbId) return {};
+
+  let stored: Season[];
+  let posters: Record<string, string>;
+  try {
+    stored = JSON.parse(blankDeadImages((row.seasons_json as string) || '[]'));
+    posters = JSON.parse((row.season_posters_json as string) || '{}');
+  } catch {
+    return {};
+  }
+
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  if (!isDetailStale(row.detail_fetched_at as string | null, (row.status as string) || '', stored, now)) return {};
+
+  const update = await fetchTmdbSeasonUpdate(tmdbId, available => seasonsToRefresh(stored, available, today));
+  if (!update) return {};
+
+  const seasons = mergeSeasons(stored, update.seasons, today);
+  for (const s of seasons) {
+    if (s.poster && !posters[String(s.number)]) posters[String(s.number)] = s.poster;
+  }
+  const changes = {
+    status: update.status || (row.status as string) || '',
+    aired_episodes: seasons.reduce((sum, s) => sum + s.aired_episodes, 0) || (row.aired_episodes as number) || 0,
+    seasons_json: JSON.stringify(seasons),
+    season_posters_json: JSON.stringify(posters),
+  };
+
+  try {
+    await db.prepare(
+      `UPDATE series_cache SET status = ?, aired_episodes = ?, seasons_json = ?, season_posters_json = ?,
+        detail_fetched_at = datetime('now') WHERE trakt_slug = ?`
+    ).bind(changes.status, changes.aired_episodes, changes.seasons_json, changes.season_posters_json, slug).run();
+  } catch (e) {
+    console.error(`[series] refreshSeasonsIfStale ${slug} failed:`, e);
+  }
+  return changes;
 }
 
 const SCORES_STALE_MS = 30 * 24 * 60 * 60 * 1000; // 30 días

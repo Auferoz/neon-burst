@@ -44,6 +44,7 @@ helpers used by `db/fetch-movie-scores.js` and `db/fetch-series-scores.js`, and
 `src/utils/steamGameDetail.ts` (Steam achievements + store extras mappers for the game modal),
 `src/utils/hltb.ts` (HLTB short time format and the nulls-last sort of the Steam library cards),
 `src/utils/wishlist.ts` ("Por comprar": Steam URL/appid parsing, IGDB → Steam appid, CLP prices, summary, sort, store-search pick and pasted-list parsing),
+`src/utils/seasonRefresh.ts` (when the stored seasons of a series are stale, and how TMDB fills them),
 `src/utils/writeGuard.ts` / `src/utils/pinFetch.ts` (who may write, and the PIN retry),
 `db/steamSyncUtils.js` (Steam store/HLTB mappers and the never-overwrite-with-empty upsert), and
 `src/utils/mediaImages.ts` and `db/imageRepairUtils.js` (dead Trakt images: detection, TMDB fill, repair plan and its SQL), and
@@ -538,6 +539,12 @@ Movies and series use a lazy-loading pattern for detailed data:
 3. If null, it fetches from Trakt API: full metadata, cast (`/people?extended=full`), seasons+episodes, and videos
 4. Stores everything in JSON columns (`cast_json`, `videos_json`, `images_json`, `seasons_json`) and sets `detail_fetched_at`
 5. Subsequent visits use cached data from D1
+
+**Las temporadas de series sí se refrescan** (`refreshSeasonsIfStale()` en `seriesService.ts`, reglas puras en
+`src/utils/seasonRefresh.ts`): al visitar la ficha, si `detail_fetched_at` tiene más de un día (un mes si la serie
+terminó hace más de un mes), pide a TMDB la última temporada, las nuevas y las que tengan episodios emitidos sin
+nombre o sin captura (máximo 5 por visita). Solo completa huecos, nunca pisa datos buenos, y los episodios nuevos solo
+entran en la última temporada guardada (Trakt y TMDB dividen distinto algunos animes). Si TMDB falla no escribe nada.
 
 **Galería de juegos (`playedGames/[id].astro`):** mismo patrón. `getGameDetail()` (aparte de `getGameById`, para que guardar el form no espere a IGDB) pide artworks/screenshots/videos a IGDB con `fetchIgdbMedia()` en la primera visita y los guarda en `games.media_json`; si IGDB falla no marca `media_fetched_at` (reintenta) y la ficha cae al `trailer`/`artworks` guardados. Quedan fuera las carátulas alternativas.
 
