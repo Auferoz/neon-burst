@@ -242,6 +242,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/wishlist/[id]` | DELETE | Quita una entrada; si era un destacado también lo desmarca en `next_games_featured`. Devuelve `{ igdb_id }` desmarcado o `null` |
 | `/api/movies` | GET, POST | Lista de películas vistas (JOIN `movies_watched` ↔ `movies_cache`) / alta manual |
 | `/api/movies/[id]` | GET, PUT, DELETE | GET: detalle por `tmdb_id` (acepta `trakt_id` por compatibilidad). PUT: edita `year_watched`/`platform` de una entrada de `movies_watched` por su `watched_id` (409 si choca con `UNIQUE(tmdb_id, year_watched)`). DELETE: borra una entrada de `movies_watched` por su `watched_id` |
+| `/api/movies/days` | PUT | `{days: [{tmdb_id, year_watched, watched_on}]}` → completa `watched_on` solo donde falta (app de Windows); nunca agrega películas |
 | `/api/movies/lookup` | GET | `?q=<slug\|url de Trakt\|id de TMDB>` → previsualización sin guardar, con `watched_years` |
 | `/api/movies/search` | GET | `?q=<título>` → resultados de TMDB `{ tmdb_id, title, original_title, year, poster, overview }[]` para elegir uno (la usa la app de Windows). Sin coincidencias devuelve `[]`, no 404. Busca el texto tal cual y, solo si no hay nada, toma un año final como filtro (`splitTrailingYear()`) |
 | `/api/movies/sync` | GET | Trigger Trakt movies sync (requires auth) |
@@ -300,7 +301,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 
 **Movies tables**:
 - **movies_cache** — **Solo metadata** (trakt_id PK, `tmdb_id` UNIQUE, poster, thumb, genres, rating, más columnas de detalle: tagline, certification, cast_json, videos_json, images_json, `data_source` (`'trakt' | 'tmdb'`), detail_fetched_at). Ya **no** tiene `list_slug` / `list_order` / `listed_at`: eso vive en `movies_watched`. `rating_tmdb` / `rating_imdb` (0-100, `vote_average * 10` / `imdbRating * 10` vía OMDb) y `ratings_fetched_at` se refrescan solos si tienen más de 30 días al visitar la ficha (`getMovieById`), aparte del `detail_fetched_at` de Trakt/TMDB
-- **movies_watched** — Las películas vistas (`tmdb_id` + `year_watched` UNIQUE, `year_watched` 0 = "Sin año", ver `src/utils/watchedYear.ts`, `trakt_id` nullable, `trakt_slug`, `platform`, `source` `'trakt' | 'manual'`, `listed_at`). Es el equivalente de `series_watched`, y lo que permite que una película figure en más de un año
+- **movies_watched** — Las películas vistas (`tmdb_id` + `year_watched` UNIQUE, `year_watched` 0 = "Sin año", ver `src/utils/watchedYear.ts`, `trakt_id` nullable, `trakt_slug`, `platform`, `source` `'trakt' | 'manual'`, `listed_at`, `watched_on` nullable: el día en que se vio, siempre dentro de `year_watched`; ordena la lista y sin él vale `listed_at`). Es el equivalente de `series_watched`, y lo que permite que una película figure en más de un año
 - **movies_lists** — Movie list metadata (slug PK, description, item_count)
 - **movies_personal** — Score personal 0-100 (`tmdb_id` PK, `rating_personal` NOT NULL). Una fila por película, no por año visto: un rewatch en otro año muestra el mismo score. Se edita desde `MovieScoreEditor.vue` (`PUT /api/movies/score/[tmdbId]`) o desde `MoviesFormModal.vue` al dar de alta. El viejo `movies_cache.rating` (0-10, de Trakt/TMDB) sigue en la base pero **ya no se muestra**: la UI usa `rating_tmdb`/`rating_imdb`/`rating_personal`
 
@@ -350,6 +351,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 `Auth error [code: 10000]` de abajo. Escríbelas idempotentes cuando se pueda
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
+- `0008_movies_watched_on` suma `watched_on` a `movies_watched`. **Va antes que el deploy de 1.30.0**: la lista de películas lee esa columna.
 - `0007_series_episodes` crea `series_episodes`. **Va antes que el deploy de 1.27.0**: la ficha de series lee esa tabla.
 - `0006_trakt_posters` suma `poster_trakt` a `movies_cache` y `series_cache`, y `season_posters_trakt_json` a `series_cache`, y copia ahí las URLs de Trakt guardadas (ver "Imágenes de Trakt caídas").
 - `0005_wishlist` crea `wishlist` (copiando los destacados que ya había) y suma `steam_appid` a `next_games_cache`.

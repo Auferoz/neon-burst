@@ -6,6 +6,10 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.30.0 — 2026-12-29
+- Películas: dentro de cada año, la lista muestra primero lo último que viste, igual que las series. Si no se sabe qué día viste una, cuenta el día en que se agregó
+- La app NeonBurst para Windows puede enviar el día en que viste cada película, también el de las que ya estaban en la lista
+
 ## 1.29.1 — 2026-12-29
 - Series: dentro de cada año, la lista muestra primero lo último que viste. Antes iba primero lo último que se había agregado al sitio, así que una temporada vista en mayo y agregada hoy quedaba arriba de todo
 - Si una temporada no tiene capítulos con fecha, sigue contando el día en que se agregó

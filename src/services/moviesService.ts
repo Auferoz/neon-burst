@@ -8,6 +8,7 @@ import { parseMediaQuery } from '../utils/mediaQuery';
 import { blankDeadImages, fillHeadshots, fillImages, liveImage, traktImage } from '../utils/mediaImages';
 import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores, validateRatingPersonal } from './movieScores';
+import type { MovieDay } from '../utils/watchedDay';
 import { watchedYearLabel } from '../utils/watchedYear';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
@@ -92,6 +93,8 @@ export interface MovieListItem {
   platform: string;
   source: string;
   listed_at: string;
+  /** `YYYY-MM-DD`, o null si no se sabe. */
+  watched_on: string | null;
   trakt_id: number | null;
   tmdb_id: number;
   imdb_id: string;
@@ -119,11 +122,14 @@ export interface MovieListItem {
  * tmdb_id porque es el único identificador disponible tanto en lo que trae
  * Trakt como en lo que se carga a mano; movies_personal se suma con LEFT JOIN
  * porque la mayoría de las películas todavía no tienen score propio.
+ *
+ * Dentro de cada año va primero lo último visto: el día en que se vio o, si no
+ * se sabe, el día en que se agregó. Igual que `getAllSeries()`.
  */
 export async function getAllMovies(db: D1Database): Promise<MovieListItem[]> {
   const { results } = await db.prepare(
     `SELECT
-       w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at,
+       w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at, w.watched_on,
        COALESCE(w.trakt_id, c.trakt_id) AS trakt_id,
        c.tmdb_id, c.imdb_id, c.title, c.year, c.released, c.runtime,
        c.genres, c.overview, c.rating, c.poster, c.poster_trakt, c.thumb,
@@ -131,7 +137,7 @@ export async function getAllMovies(db: D1Database): Promise<MovieListItem[]> {
      FROM movies_watched w
      JOIN movies_cache c ON c.tmdb_id = w.tmdb_id
      LEFT JOIN movies_personal p ON p.tmdb_id = w.tmdb_id
-     ORDER BY w.year_watched DESC, w.listed_at DESC`
+     ORDER BY w.year_watched DESC, COALESCE(w.watched_on, date(w.listed_at)) DESC, w.listed_at DESC`
   ).all<MovieListItem>();
 
   return results || [];
@@ -222,7 +228,7 @@ export function isProvisionalTraktId(traktId: number | null): boolean {
  */
 export async function createMovieEntry(
   db: D1Database,
-  data: { query: string; year_watched: number; platform?: string; rating_personal?: number | null }
+  data: { query: string; year_watched: number; watched_on?: string | null; platform?: string; rating_personal?: number | null }
 ): Promise<MovieListItem> {
   const parsed = parseMediaQuery(data.query);
   if (!parsed) {
@@ -285,9 +291,9 @@ export async function createMovieEntry(
 
   try {
     await db.prepare(
-      `INSERT INTO movies_watched (tmdb_id, trakt_slug, year_watched, platform, source, listed_at)
-       VALUES (?, ?, ?, ?, 'manual', datetime('now'))`
-    ).bind(tmdbId, slug, data.year_watched, data.platform || null).run();
+      `INSERT INTO movies_watched (tmdb_id, trakt_slug, year_watched, platform, watched_on, source, listed_at)
+       VALUES (?, ?, ?, ?, ?, 'manual', datetime('now'))`
+    ).bind(tmdbId, slug, data.year_watched, data.platform || null, data.watched_on ?? null).run();
   } catch (e) {
     if ((e as Error).message.includes('UNIQUE')) {
       throw new CreateMovieFailure('duplicate', `Esa película ya está registrada en "${watchedYearLabel(data.year_watched)}"`);
@@ -307,6 +313,22 @@ export async function createMovieEntry(
   return created;
 }
 
+/**
+ * Completa el día en que se vieron películas que ya están en la lista. Devuelve
+ * cuántas cambiaron: las que ya tenían un día se dejan como están.
+ */
+export async function fillMovieDays(db: D1Database, days: MovieDay[]): Promise<number> {
+  // One JSON parameter: D1 allows only 100 per statement.
+  const result = await db.prepare(
+    `UPDATE movies_watched SET watched_on = json_extract(d.value, '$.watched_on'), updated_at = datetime('now')
+     FROM json_each(?) AS d
+     WHERE movies_watched.watched_on IS NULL
+       AND movies_watched.tmdb_id = json_extract(d.value, '$.tmdb_id')
+       AND movies_watched.year_watched = json_extract(d.value, '$.year_watched')`
+  ).bind(JSON.stringify(days)).run();
+  return result.meta.changes ?? 0;
+}
+
 /** Una entrada concreta de movies_watched, con su metadata. */
 export async function getMovieEntry(
   db: D1Database,
@@ -315,7 +337,7 @@ export async function getMovieEntry(
 ): Promise<MovieListItem | null> {
   return db.prepare(
     `SELECT
-       w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at,
+       w.id AS watched_id, w.year_watched, w.platform, w.source, w.listed_at, w.watched_on,
        COALESCE(w.trakt_id, c.trakt_id) AS trakt_id,
        c.tmdb_id, c.imdb_id, c.title, c.year, c.released, c.runtime,
        c.genres, c.overview, c.rating, c.poster, c.poster_trakt, c.thumb,
@@ -377,6 +399,9 @@ export async function updateMovieEntry(
   if (data.year_watched !== undefined) {
     fields.push('year_watched = ?');
     values.push(data.year_watched);
+    // Un día de otro año ya no vale. El año va como texto: D1 manda los números con decimales.
+    fields.push('watched_on = CASE WHEN substr(watched_on, 1, 4) = ? THEN watched_on END');
+    values.push(String(data.year_watched));
   }
   if (data.platform !== undefined) {
     fields.push('platform = ?');

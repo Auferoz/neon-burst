@@ -199,7 +199,7 @@ export async function syncMovies(db: D1Database): Promise<{ synced: number; erro
       id INTEGER PRIMARY KEY AUTOINCREMENT, tmdb_id INTEGER NOT NULL,
       trakt_id INTEGER, trakt_slug TEXT, year_watched INTEGER NOT NULL,
       platform TEXT, source TEXT NOT NULL DEFAULT 'trakt' CHECK (source IN ('trakt', 'manual')),
-      listed_at TEXT, created_at TEXT DEFAULT (datetime('now')),
+      listed_at TEXT, watched_on TEXT, created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now')), UNIQUE (tmdb_id, year_watched)
     )
   `).run();

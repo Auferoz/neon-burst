@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS movies_watched (
   platform TEXT,
   source TEXT NOT NULL DEFAULT 'trakt' CHECK (source IN ('trakt', 'manual')),
   listed_at TEXT,
+  watched_on TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   UNIQUE (tmdb_id, year_watched)

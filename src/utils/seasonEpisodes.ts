@@ -1,3 +1,4 @@
+import { isDay } from './watchedDay';
 import { isWatchedYear } from './watchedYear';
 
 /** Pure rules for the watched episodes of a season. No astro/cloudflare imports. */
@@ -20,12 +21,6 @@ export interface SeasonProgress {
 const MAX_EPISODES = 2000;
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
 
-function isDay(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value);
-}
-
 export function parseSeasonProgress(
   data: unknown
 ): { ok: true; value: SeasonProgress } | { ok: false; error: string } {
@@ -43,7 +38,7 @@ export function parseSeasonProgress(
     const { number, watched_on = null } = (episode ?? {}) as Record<string, unknown>;
     if (!isCount(number)) return fail('Cada episodio necesita su número');
     if (byNumber.has(number)) return fail(`El episodio ${number} está repetido`);
-    if (watched_on !== null && (typeof watched_on !== 'string' || !isDay(watched_on))) {
+    if (watched_on !== null && !isDay(watched_on)) {
       return fail(`La fecha del episodio ${number} debe ser AAAA-MM-DD`);
     }
     byNumber.set(number, { number, watched_on });
