@@ -11,6 +11,8 @@ interface SeriesEntry {
   year_watched: number;
   platform: string;
   status_viewed: string;
+  /** Watched again: the first time is another card */
+  rewatch?: boolean;
   title: string;
   year: number;
   genres: string;
@@ -61,7 +63,7 @@ const genres = props.series.genres
 </script>
 
 <template>
-  <a :href="`/series/${series.trakt_slug}`" class="block h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-indigo rounded-xl" :aria-label="`${series.title || series.trakt_slug} T${series.season_number}, ${series.platform}`">
+  <a :href="`/series/${series.trakt_slug}`" class="block h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-indigo rounded-xl" :aria-label="`${series.title || series.trakt_slug} T${series.season_number}, ${series.platform}${series.rewatch ? ', repetida' : ''}`">
   <article
     class="group relative border border-border-default rounded-xl overflow-hidden transition-all duration-200 hover:border-border-hover h-full flex flex-col cursor-pointer"
   >
@@ -146,6 +148,13 @@ const genres = props.series.genres
           <div class="flex items-center gap-1.5">
             <!-- Status badge -->
             <span
+              v-if="series.rewatch"
+              class="text-[10px] font-medium px-2 py-0.5 rounded-md border text-neon-cyan border-neon-cyan/30 bg-neon-cyan/10"
+            >
+              Repetida
+            </span>
+            <span
+              v-else
               :class="series.status_viewed === 'completed'
                 ? 'text-neon-green border-neon-green/30 bg-neon-green/10'
                 : 'text-neon-yellow border-neon-yellow/30 bg-neon-yellow/10'"

@@ -249,7 +249,8 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/movies/lists` | GET | Movie lists metadata |
 | `/api/movies/score/[tmdbId]` | PUT | `{ rating_personal?, rating_tmdb?, rating_imdb? }` (cada uno `number\|null`, opcional e independiente): clave ausente no toca ese campo; `null` lo borra (y para `rating_tmdb`/`rating_imdb` apaga su flag `*_manual` y resetea `ratings_fetched_at`, así el próximo visit a la ficha lo vuelve a pedir solo); un entero 0-100 lo guarda (y para `rating_tmdb`/`rating_imdb` prende `*_manual`) |
 | `/api/series` | GET, POST | List all series / Create series entry. `trakt_slug` del POST acepta slug o URL de Trakt, o id o URL de TMDB (`parseSeriesQuery`; 400 si es de una película). Con un id reutiliza el slug ya guardado con ese `tmdb_id` o genera uno desde el título en inglés |
-| `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID |
+| `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID. 409 al borrar una temporada con repeticiones, o al llevarla al año de una |
+| `/api/series/rewatches/[id]` | PUT, DELETE | Corrige (`{ year_watched, watched_on?, platform }`) o borra una repetición. Se crean con `POST /api/series` y `rewatch: true` |
 | `/api/series/search` | GET | Igual que `/api/movies/search`, para series |
 | `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) `watched_seasons` (las ya registradas) y `watched_episodes` |
 | `/api/series/episodes` | GET | `?tmdb_id=<id>&from=<temporada>` → episodios según TMDB sin guardar nada (`title`, `genre`, `anime`, `image`, `wide`, `seasons: [{ number, episode_count, minutes, episodes: [{ number, name, air_date }] }]`), sin especiales. `number` es la posición en la temporada, igual que en el PUT. Responde la lista completa o 502, nunca a medias |
@@ -317,6 +318,7 @@ y se pierde el lote entero de 50.
 **Series tables**:
 - **series_cache** — Cached series data (trakt_slug PK, poster, thumb, genres, `rating` de Trakt/TMDB 0-10 — se guarda pero **ya no se muestra**, plus detail columns: tagline, certification, cast_json, videos_json, images_json, seasons_json, `season_posters_json` (mapa `{"1":"url"}`), `data_source` (`'trakt' | 'tmdb'`), detail_fetched_at). `rating_tmdb` / `rating_imdb` (0-100, `vote_average * 10` / `imdbRating * 10` vía OMDb) y `ratings_fetched_at` se rellenan al dar de alta la serie (`syncSingleShow`, best-effort, no bloquea el alta) y se refrescan solos si tienen más de 30 días al visitar la ficha (`getSeriesDetail`); ese mismo refresh completa `tmdb_id`/`imdb_id` si faltaban
 - **series_watched** — User's watched entries (trakt_slug + season_number UNIQUE, year_watched (0 = "Sin año"), platform, status_viewed)
+- **series_rewatches** — Temporadas vistas otra vez (`0009_series_rewatches`; UNIQUE trakt_slug + season_number + year_watched, `watched_on` y `platform` nullable). La primera vez sigue en `series_watched`, con su estado y sus episodios; acá solo van las repeticiones, siempre con año. `getAllSeries()` las suma como filas con `rewatch: true` e `id` negativo. Lógica en `src/services/seriesRewatches.ts` y `src/utils/rewatch.ts`; `POST /api/series` con `rewatch: true` las crea
 - **series_episodes** — Episodios vistos (`0007_series_episodes`; PK trakt_slug + season_number + episode_number, `watched_on` nullable). Los escribe la app de Windows; el estado de la temporada sigue en `series_watched` y sale de `seasonStatus()` (`src/utils/seasonEpisodes.ts`, testeado): una temporada marcada `completed` a mano no se reabre al agregar episodios, solo al desmarcar uno
 - **series_personal** — Score personal 0-100 (`trakt_slug` PK, `rating_personal` NOT NULL). Una fila por serie, no por temporada: todas las temporadas de un mismo show comparten el mismo score. Se edita desde `SeriesEntriesModal.vue` (`PUT /api/series/score/[slug]`)
 
@@ -351,6 +353,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 `Auth error [code: 10000]` de abajo. Escríbelas idempotentes cuando se pueda
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
+- `0009_series_rewatches` crea `series_rewatches`. **Va antes que el deploy de 1.31.0**: la lista y la ficha de series la leen.
 - `0008_movies_watched_on` suma `watched_on` a `movies_watched`. **Va antes que el deploy de 1.30.0**: la lista de películas lee esa columna.
 - `0007_series_episodes` crea `series_episodes`. **Va antes que el deploy de 1.27.0**: la ficha de series lee esa tabla.
 - `0006_trakt_posters` suma `poster_trakt` a `movies_cache` y `series_cache`, y `season_posters_trakt_json` a `series_cache`, y copia ahí las URLs de Trakt guardadas (ver "Imágenes de Trakt caídas").

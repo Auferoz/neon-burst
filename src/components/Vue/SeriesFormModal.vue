@@ -11,6 +11,9 @@ interface SeriesFormData {
   year_watched: number | '';
   platform: string;
   status_viewed: string;
+  /** The season was already registered and is watched again */
+  rewatch?: boolean;
+  watched_on?: string;
 }
 
 const props = withDefaults(defineProps<{
@@ -40,6 +43,8 @@ function emptyForm(): SeriesFormData {
     year_watched: new Date().getFullYear(),
     platform: '',
     status_viewed: 'completed',
+    rewatch: false,
+    watched_on: '',
   };
 }
 
@@ -58,6 +63,15 @@ watch(() => props.open, (val) => {
     });
   }
 });
+
+function toggleRewatch() {
+  // A rewatch always has a year
+  if (form.value.rewatch && !form.value.year_watched) form.value.year_watched = new Date().getFullYear();
+}
+
+function yearFromDay() {
+  if (form.value.watched_on) form.value.year_watched = Number(form.value.watched_on.slice(0, 4));
+}
 
 async function save() {
   if (!form.value.trakt_slug.trim()) {
@@ -81,7 +95,9 @@ async function save() {
     season_number: Number(form.value.season_number),
     year_watched: Number(form.value.year_watched),
     platform: form.value.platform.trim(),
-    status_viewed: form.value.status_viewed,
+    ...(form.value.rewatch
+      ? { rewatch: true, watched_on: form.value.watched_on || null }
+      : { status_viewed: form.value.status_viewed }),
   };
 
   try {
@@ -168,6 +184,22 @@ function onBackdrop(e: MouseEvent) {
             <p id="series-slug-help" class="text-[10px] text-text-muted mt-1">URL o id de TMDB, o slug o URL de Trakt (ej: white-collar)</p>
           </div>
 
+          <!-- Rewatch -->
+          <div v-if="!isEdit">
+            <label class="inline-flex items-center gap-2 text-sm text-text-primary cursor-pointer">
+              <input
+                id="series-rewatch"
+                v-model="form.rewatch"
+                type="checkbox"
+                class="cursor-pointer accent-neon-indigo"
+                aria-describedby="series-rewatch-help"
+                @change="toggleRewatch"
+              />
+              La volví a ver
+            </label>
+            <p id="series-rewatch-help" class="text-[10px] text-text-muted mt-1">Para una temporada que ya tienes registrada en otro año. La primera vez queda como está</p>
+          </div>
+
           <!-- Season + Year -->
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -184,7 +216,7 @@ function onBackdrop(e: MouseEvent) {
             </div>
             <div>
               <label for="series-year" class="block text-xs text-text-muted mb-1">Año visto *</label>
-              <WatchedYearInput id="series-year" v-model="form.year_watched" accent="indigo" tall />
+              <WatchedYearInput id="series-year" v-model="form.year_watched" accent="indigo" tall :dated="form.rewatch" />
             </div>
           </div>
 
@@ -206,7 +238,17 @@ function onBackdrop(e: MouseEvent) {
                 <option v-for="p in platforms" :key="p" :value="p" />
               </datalist>
             </div>
-            <div>
+            <div v-if="form.rewatch">
+              <label for="series-day" class="block text-xs text-text-muted mb-1">Día (opcional)</label>
+              <input
+                id="series-day"
+                v-model="form.watched_on"
+                type="date"
+                class="w-full bg-surface-2 border border-border-input rounded-lg px-3 py-2 text-sm text-text-primary scheme-dark focus:outline-none focus:border-neon-indigo/50 transition-colors"
+                @change="yearFromDay"
+              />
+            </div>
+            <div v-else>
               <label for="series-status" class="block text-xs text-text-muted mb-1">Estado</label>
               <select
                 id="series-status"

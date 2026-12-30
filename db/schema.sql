@@ -264,6 +264,19 @@ CREATE TABLE IF NOT EXISTS series_episodes (
 );
 CREATE INDEX IF NOT EXISTS idx_series_watched_year ON series_watched(year_watched);
 
+-- Seasons watched again in another year; the first time is in series_watched
+CREATE TABLE IF NOT EXISTS series_rewatches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  trakt_slug TEXT NOT NULL,
+  season_number INTEGER NOT NULL,
+  year_watched INTEGER NOT NULL,
+  watched_on TEXT,
+  platform TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  UNIQUE (trakt_slug, season_number, year_watched)
+);
+
 
 CREATE TABLE IF NOT EXISTS library_games (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

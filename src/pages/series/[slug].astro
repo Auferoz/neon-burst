@@ -58,6 +58,14 @@ const impliedSeasons = availableSeasonNumbers.filter(
 // All watched seasons (explicit + implied) for the SeasonSeasons badge
 const allWatchedSeasons = [...new Set([...watchedSeasons, ...impliedSeasons])].sort((a, b) => a - b);
 
+// Each watched season with its repeats right below
+const progress = series.watched_entries.flatMap(w => [
+	{ ...w, again: false, day: '' },
+	...series.rewatches
+		.filter(r => r.season_number === w.season_number)
+		.map(r => ({ ...r, status_viewed: 'completed', again: true, day: r.watched_on ? r.watched_on.split('-').reverse().join('/') : '' })),
+]);
+
 function formatDate(iso: string): string {
 	if (!iso) return '';
 	const d = new Date(iso);
@@ -92,6 +100,13 @@ function formatDate(iso: string): string {
 					year_watched: w.year_watched,
 					platform: w.platform,
 					status_viewed: w.status_viewed,
+				}))}
+				rewatches={series.rewatches.map(r => ({
+					id: r.id,
+					season_number: r.season_number,
+					year_watched: r.year_watched,
+					watched_on: r.watched_on,
+					platform: r.platform,
 				}))}
 			/>
 		)}
@@ -419,7 +434,7 @@ function formatDate(iso: string): string {
 							</div>
 						))}
 						{/* Explicit watched entries */}
-						{series.watched_entries.map((w) => (
+						{progress.map((w) => (
 							<div class="flex items-center justify-between py-2 border-b border-border-default last:border-0">
 								<a href={`#season-header-${w.season_number}`} class="group">
 									<div class="flex items-center gap-1.5">
@@ -429,16 +444,18 @@ function formatDate(iso: string): string {
 										</svg>
 									</div>
 									<div class="text-[11px] text-text-muted">
-										{watchedYearLabel(w.year_watched)} {w.platform && `· ${w.platform}`}
+										{w.day || watchedYearLabel(w.year_watched)} {w.platform && `· ${w.platform}`}
 									</div>
 								</a>
 								<span class:list={[
 									'text-[10px] font-medium px-2 py-0.5 rounded-md border capitalize',
-									w.status_viewed === 'completed'
+									w.again
+										? 'text-neon-cyan border-neon-cyan/30 bg-neon-cyan/10'
+										: w.status_viewed === 'completed'
 										? 'text-neon-green border-neon-green/30 bg-neon-green/10'
 										: 'text-neon-yellow border-neon-yellow/30 bg-neon-yellow/10'
 								]}>
-									{w.status_viewed}
+									{w.again ? 'Repetida' : w.status_viewed}
 								</span>
 							</div>
 						))}

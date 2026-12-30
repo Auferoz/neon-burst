@@ -15,6 +15,7 @@ interface SeriesEntry {
   year_watched: number;
   platform: string;
   status_viewed: string;
+  rewatch: boolean;
   title: string;
   year: number;
   overview: string;

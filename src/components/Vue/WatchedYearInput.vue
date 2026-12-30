@@ -7,6 +7,8 @@ defineProps<{
   accent: 'emerald' | 'indigo';
   /** Taller, to match the fields of the add forms */
   tall?: boolean;
+  /** A year is needed: "Sin año" is not offered */
+  dated?: boolean;
 }>();
 
 const model = defineModel<number | ''>({ required: true });
@@ -35,7 +37,7 @@ const noYear = computed({
       class="w-full bg-surface-2 border border-border-input rounded-lg text-sm text-text-primary placeholder-text-muted focus:outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       :class="[tall ? 'px-3 py-2' : 'px-2.5 py-1.5', accent === 'emerald' ? 'focus:border-neon-emerald/50' : 'focus:border-neon-indigo/50']"
     />
-    <label class="inline-flex items-center gap-1.5 mt-1.5 text-[11px] text-text-secondary cursor-pointer">
+    <label v-if="!dated" class="inline-flex items-center gap-1.5 mt-1.5 text-[11px] text-text-secondary cursor-pointer">
       <input
         v-model="noYear"
         type="checkbox"

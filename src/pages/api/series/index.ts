@@ -2,7 +2,9 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { getAllSeries, createSeriesEntry } from '../../../services/seriesService';
 import { syncShowByTmdbId, syncSingleShow, type TraktRequestError } from '../../../services/seriesSync';
+import { RewatchFailure, addRewatch } from '../../../services/seriesRewatches';
 import { parseSeriesQuery } from '../../../utils/mediaQuery';
+import { parseRewatch } from '../../../utils/rewatch';
 import { parseWatchedYear } from '../../../utils/watchedYear';
 
 export const prerender = false;
@@ -17,12 +19,21 @@ export const GET: APIRoute = async () => {
   });
 };
 
+/** Con `rewatch: true` la temporada ya estaba vista y se registra otra vez, en otro año. */
 export const POST: APIRoute = async ({ request }) => {
   const data = await request.json();
 
   const yearWatched = parseWatchedYear(data.year_watched);
   if (!data.trakt_slug || !data.season_number || yearWatched === null) {
     return new Response(JSON.stringify({ error: 'trakt_slug, season_number y year_watched (0 = sin año) son obligatorios' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const rewatch = data.rewatch === true ? parseRewatch(data) : null;
+  if (rewatch && !rewatch.ok) {
+    return new Response(JSON.stringify({ error: rewatch.error }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -70,15 +81,23 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    const entry = await createSeriesEntry(env.DB, { ...data, trakt_slug: slug, year_watched: yearWatched });
+    const entry = rewatch
+      ? await addRewatch(env.DB, slug, Number(data.season_number), rewatch.value)
+      : await createSeriesEntry(env.DB, { ...data, trakt_slug: slug, year_watched: yearWatched });
     return new Response(JSON.stringify(entry), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
     const msg = (e as Error).message;
+    if (e instanceof RewatchFailure) {
+      return new Response(JSON.stringify({ error: msg }), {
+        status: e.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     if (msg.includes('UNIQUE')) {
-      return new Response(JSON.stringify({ error: 'Ya existe una entrada para esta serie y temporada' }), {
+      return new Response(JSON.stringify({ error: 'Ya tienes registrada esa temporada. Si la viste otra vez, marca "La volví a ver"' }), {
         status: 409,
         headers: { 'Content-Type': 'application/json' },
       });

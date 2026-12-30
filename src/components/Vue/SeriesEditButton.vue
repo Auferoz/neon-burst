@@ -11,6 +11,14 @@ interface SeriesEntryRow {
   status_viewed: string;
 }
 
+interface RewatchEntry {
+  id: number;
+  season_number: number;
+  year_watched: number;
+  watched_on: string | null;
+  platform: string;
+}
+
 defineProps<{
   title: string;
   traktSlug: string;
@@ -18,6 +26,7 @@ defineProps<{
   ratingTmdb: number | null;
   ratingImdb: number | null;
   entries: SeriesEntryRow[];
+  rewatches: RewatchEntry[];
 }>();
 
 const showModal = ref(false);
@@ -34,6 +43,7 @@ const showModal = ref(false);
     :rating-tmdb="ratingTmdb"
     :rating-imdb="ratingImdb"
     :entries="entries"
+    :rewatches="rewatches"
     @close="showModal = false"
   />
 </template>

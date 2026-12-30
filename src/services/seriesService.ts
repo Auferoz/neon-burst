@@ -10,6 +10,7 @@ import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores } from './movieScores';
 import { isDetailStale, mergeSeasons, seasonsToRefresh } from '../utils/seasonRefresh';
 import { getWatchedEpisodes, type WatchedEpisodeRow } from './seriesEpisodes';
+import { getRewatches, type RewatchRow } from './seriesRewatches';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
 
@@ -53,6 +54,10 @@ export interface SeriesCacheRow {
 }
 
 export interface SeriesEntry extends SeriesWatchedRow {
+  /** Una repetición: su `id` es negativo para no chocar con los de series_watched. */
+  rewatch: boolean;
+  /** Solo en las repeticiones, y null si no se sabe el día. */
+  watched_on: string | null;
   title: string;
   year: number;
   overview: string;
@@ -82,20 +87,30 @@ export interface SeriesEntry extends SeriesWatchedRow {
  *
  * Dentro de cada año va primero lo último visto: el día del último episodio
  * o, si no hay ninguno con fecha, el día en que se agregó la temporada.
+ * Las repeticiones (series_rewatches) son una fila más, con su propio año y día.
  */
 export async function getAllSeries(db: D1Database): Promise<SeriesEntry[]> {
   const { results } = await db.prepare(`
-    SELECT w.*, c.title, c.year, c.overview, c.rating, c.genres, c.network,
+    SELECT w.id, w.trakt_slug, w.season_number, w.year_watched, w.platform, w.status_viewed,
+           w.created_at, w.updated_at, w.rewatch, w.watched_on, c.title, c.year, c.overview, c.rating, c.genres, c.network,
            c.status, c.runtime, c.poster, c.poster_trakt, c.thumb, c.tmdb_id, c.imdb_id,
            c.season_posters_json, c.season_posters_trakt_json, c.rating_tmdb, c.rating_imdb, p.rating_personal
-    FROM series_watched w
+    FROM (
+      SELECT id, trakt_slug, season_number, year_watched, platform, status_viewed,
+             created_at, updated_at, 0 AS rewatch, NULL AS watched_on
+      FROM series_watched
+      UNION ALL
+      SELECT -id, trakt_slug, season_number, year_watched, platform, 'completed',
+             created_at, updated_at, 1, watched_on
+      FROM series_rewatches
+    ) w
     LEFT JOIN series_cache c ON w.trakt_slug = c.trakt_slug
     LEFT JOIN series_personal p ON p.trakt_slug = w.trakt_slug
     LEFT JOIN (
       SELECT trakt_slug, season_number, MAX(watched_on) AS last_day
       FROM series_episodes GROUP BY trakt_slug, season_number
-    ) e ON e.trakt_slug = w.trakt_slug AND e.season_number = w.season_number
-    ORDER BY w.year_watched DESC, COALESCE(e.last_day, date(w.created_at)) DESC, w.created_at DESC
+    ) e ON e.trakt_slug = w.trakt_slug AND e.season_number = w.season_number AND w.rewatch = 0
+    ORDER BY w.year_watched DESC, COALESCE(w.watched_on, e.last_day, date(w.created_at)) DESC, w.created_at DESC
   `).all<SeriesEntry & { season_posters_json?: string; season_posters_trakt_json?: string }>();
 
   // Resolve season-specific posters for each entry
@@ -103,6 +118,7 @@ export async function getAllSeries(db: D1Database): Promise<SeriesEntry[]> {
     const { season_posters_json, season_posters_trakt_json, ...entry } = r;
     return {
       ...entry,
+      rewatch: Boolean(entry.rewatch),
       season_poster: seasonPosterFrom(season_posters_json, r.season_number),
       season_poster_trakt: seasonPosterFrom(season_posters_trakt_json, r.season_number),
     };
@@ -291,6 +307,7 @@ export interface SeriesDetail {
   images: SeriesImages;
   seasons: Season[];
   watched_entries: SeriesWatchedRow[];
+  rewatches: RewatchRow[];
   watched_episodes: WatchedEpisodeRow[];
   votes: number;
   rating_tmdb: number | null;
@@ -680,6 +697,7 @@ async function rowToSeriesDetail(db: D1Database, row: Record<string, unknown>, r
     images,
     seasons,
     watched_entries: watched,
+    rewatches: await getRewatches(db, row.trakt_slug as string),
     watched_episodes: await getWatchedEpisodes(db, row.trakt_slug as string),
     votes: (row.votes as number) || 0,
     rating_tmdb: (row.rating_tmdb as number | null) ?? null,

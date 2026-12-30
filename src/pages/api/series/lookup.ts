@@ -15,6 +15,7 @@ const json = (body: unknown, status = 200) =>
 /**
  * GET /api/series/lookup?q=<id o URL de TMDB> — la serie con sus temporadas,
  * sin guardar nada, y cuáles ya están registradas para no cargarlas dos veces.
+ * `watched_times` dice en qué años, contando las repeticiones.
  */
 export const GET: APIRoute = async ({ url }) => {
   const parsed = parseSeriesQuery(url.searchParams.get('q') || '');
@@ -38,9 +39,18 @@ export const GET: APIRoute = async ({ url }) => {
      WHERE c.tmdb_id = ? ORDER BY e.season_number, e.episode_number`
   ).bind(parsed.id).all<WatchedEpisodeRow>();
 
+  const times = await env.DB.prepare(
+    `SELECT w.season_number, w.year_watched
+     FROM (SELECT trakt_slug, season_number, year_watched FROM series_watched
+           UNION ALL SELECT trakt_slug, season_number, year_watched FROM series_rewatches) w
+     JOIN series_cache c ON c.trakt_slug = w.trakt_slug
+     WHERE c.tmdb_id = ? ORDER BY w.season_number, w.year_watched`
+  ).bind(parsed.id).all<{ season_number: number; year_watched: number }>();
+
   return json({
     ...preview,
     watched_seasons: (results || []).map(r => r.season_number),
+    watched_times: times.results,
     watched_episodes: episodes.results,
   });
 };

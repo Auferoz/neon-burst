@@ -13,6 +13,14 @@ interface SeriesEntryRow {
   status_viewed: string;
 }
 
+interface RewatchEntry {
+  id: number;
+  season_number: number;
+  year_watched: number;
+  watched_on: string | null;
+  platform: string;
+}
+
 const props = defineProps<{
   open: boolean;
   title: string;
@@ -21,6 +29,7 @@ const props = defineProps<{
   ratingTmdb: number | null;
   ratingImdb: number | null;
   entries: SeriesEntryRow[];
+  rewatches: RewatchEntry[];
 }>();
 
 const emit = defineEmits<{
@@ -44,6 +53,10 @@ function toValueOrNull(v: number | ''): number | null {
 }
 
 interface EditableRow extends Omit<SeriesEntryRow, 'year_watched'> {
+  /** Both tables number their rows from 1 */
+  key: string;
+  rewatch: boolean;
+  watched_on: string;
   year_watched: number | '';
   saving: boolean;
   confirmingDelete: boolean;
@@ -56,7 +69,7 @@ const rows = ref<EditableRow[]>([]);
 // Sugerencias de plataforma: las ya usadas en otras temporadas de esta misma
 // serie (no la lista global, que no está disponible en la ficha server-side).
 const platformSuggestions = computed(() =>
-  [...new Set(props.entries.map(e => e.platform).filter(Boolean))].sort()
+  [...new Set([...props.entries, ...props.rewatches].map(e => e.platform).filter(Boolean))].sort()
 );
 
 watch(() => props.open, (val) => {
@@ -68,11 +81,14 @@ watch(() => props.open, (val) => {
   tmdbValue.value = initialTmdb ?? '';
   imdbValue.value = initialImdb ?? '';
   scoreError.value = '';
-  rows.value = props.entries
-    .slice()
-    .sort((a, b) => a.season_number - b.season_number)
+  // Each season with its repeats right below
+  rows.value = [
+    ...props.entries.map(e => ({ ...e, key: `${e.id}`, rewatch: false, watched_on: '' })),
+    ...props.rewatches.map(r => ({ ...r, key: `again-${r.id}`, rewatch: true, watched_on: r.watched_on ?? '', status_viewed: '' })),
+  ]
+    .sort((a, b) => a.season_number - b.season_number || Number(a.rewatch) - Number(b.rewatch) || a.year_watched - b.year_watched)
     .map(e => ({ ...e, saving: false, confirmingDelete: false, deleting: false, error: '' }));
-  nextTick(() => document.getElementById(`series-entry-year-${rows.value[0]?.id}`)?.focus());
+  nextTick(() => document.getElementById(`series-entry-year-${rows.value[0]?.key}`)?.focus());
 });
 
 async function saveScore() {
@@ -108,22 +124,29 @@ async function saveScore() {
   }
 }
 
+const rowUrl = (row: EditableRow) => (row.rewatch ? `/api/series/rewatches/${row.id}` : `/api/series/${row.id}`);
+const rowName = (row: EditableRow) => `${row.rewatch ? 'repetición de la temporada' : 'temporada'} ${row.season_number} (${watchedYearLabel(row.year_watched)})`;
+
+function yearFromDay(row: EditableRow) {
+  if (row.watched_on) row.year_watched = Number(row.watched_on.slice(0, 4));
+}
+
 async function saveRow(row: EditableRow) {
   // An empty year must never be saved as "no year"
   if (row.year_watched === '') {
-    row.error = 'Escribe el año o marca "Sin año"';
+    row.error = row.rewatch ? 'Escribe el año' : 'Escribe el año o marca "Sin año"';
     return;
   }
   row.saving = true;
   row.error = '';
   try {
-    const res = await pinFetch(`/api/series/${row.id}`, {
+    const res = await pinFetch(rowUrl(row), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         year_watched: row.year_watched,
         platform: row.platform.trim(),
-        status_viewed: row.status_viewed,
+        ...(row.rewatch ? { watched_on: row.watched_on || null } : { status_viewed: row.status_viewed }),
       }),
     });
     if (!res.ok) {
@@ -141,7 +164,7 @@ async function deleteRow(row: EditableRow) {
   row.deleting = true;
   row.error = '';
   try {
-    const res = await pinFetch(`/api/series/${row.id}`, { method: 'DELETE' });
+    const res = await pinFetch(rowUrl(row), { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || `Error ${res.status}`);
@@ -261,17 +284,17 @@ function onKeydown(e: KeyboardEvent) {
           <div class="space-y-4">
           <div
             v-for="row in rows"
-            :key="row.id"
+            :key="row.key"
             class="border border-border-default rounded-xl p-4 space-y-3"
           >
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-neon-indigo">Temporada {{ row.season_number }}</span>
+              <span class="text-xs font-semibold text-neon-indigo">Temporada {{ row.season_number }}<template v-if="row.rewatch"> · Repetida</template></span>
               <button
                 v-if="!row.confirmingDelete"
                 type="button"
                 @click="row.confirmingDelete = true"
                 class="text-[11px] text-neon-pink hover:underline cursor-pointer"
-                :aria-label="`Eliminar temporada ${row.season_number} (${watchedYearLabel(row.year_watched)})`"
+                :aria-label="`Eliminar ${rowName(row)}`"
               >
                 Eliminar
               </button>
@@ -287,7 +310,7 @@ function onKeydown(e: KeyboardEvent) {
               class="flex items-center justify-between gap-3 bg-neon-pink/10 border border-neon-pink/20 rounded-lg px-3 py-2"
               role="alert"
             >
-              <span class="text-xs text-text-primary">¿Eliminar temporada {{ row.season_number }} ({{ watchedYearLabel(row.year_watched) }})?</span>
+              <span class="text-xs text-text-primary">¿Eliminar {{ rowName(row) }}?</span>
               <div class="flex gap-2 shrink-0">
                 <button
                   type="button"
@@ -301,7 +324,7 @@ function onKeydown(e: KeyboardEvent) {
                   type="button"
                   @click="deleteRow(row)"
                   :disabled="row.deleting"
-                  :aria-label="`Confirmar eliminación de temporada ${row.season_number} (${watchedYearLabel(row.year_watched)})`"
+                  :aria-label="`Confirmar eliminación de ${rowName(row)}`"
                   class="px-3 py-1.5 text-xs font-medium text-neon-pink border border-neon-pink/30 rounded-lg hover:bg-neon-pink/20 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {{ row.deleting ? 'Eliminando...' : 'Sí, eliminar' }}
@@ -311,27 +334,37 @@ function onKeydown(e: KeyboardEvent) {
 
             <div v-else class="grid grid-cols-3 gap-3">
               <div>
-                <label :for="`series-entry-year-${row.id}`" class="block text-[11px] text-text-muted mb-1">Año visto</label>
-                <WatchedYearInput :id="`series-entry-year-${row.id}`" v-model="row.year_watched" accent="indigo" />
+                <label :for="`series-entry-year-${row.key}`" class="block text-[11px] text-text-muted mb-1">Año visto</label>
+                <WatchedYearInput :id="`series-entry-year-${row.key}`" v-model="row.year_watched" accent="indigo" :dated="row.rewatch" />
               </div>
               <div>
-                <label :for="`series-entry-platform-${row.id}`" class="block text-[11px] text-text-muted mb-1">Plataforma</label>
+                <label :for="`series-entry-platform-${row.key}`" class="block text-[11px] text-text-muted mb-1">Plataforma</label>
                 <input
-                  :id="`series-entry-platform-${row.id}`"
+                  :id="`series-entry-platform-${row.key}`"
                   v-model="row.platform"
                   type="text"
-                  :list="`series-entry-platform-options-${row.id}`"
+                  :list="`series-entry-platform-options-${row.key}`"
                   autocomplete="off"
                   class="w-full bg-surface-2 border border-border-input rounded-lg px-2.5 py-1.5 text-sm text-text-primary focus:outline-none focus:border-neon-indigo/50 transition-colors"
                 />
-                <datalist :id="`series-entry-platform-options-${row.id}`">
+                <datalist :id="`series-entry-platform-options-${row.key}`">
                   <option v-for="p in platformSuggestions" :key="p" :value="p" />
                 </datalist>
               </div>
-              <div>
-                <label :for="`series-entry-status-${row.id}`" class="block text-[11px] text-text-muted mb-1">Estado</label>
+              <div v-if="row.rewatch">
+                <label :for="`series-entry-day-${row.key}`" class="block text-[11px] text-text-muted mb-1">Día (opcional)</label>
+                <input
+                  :id="`series-entry-day-${row.key}`"
+                  v-model="row.watched_on"
+                  type="date"
+                  class="w-full bg-surface-2 border border-border-input rounded-lg px-2.5 py-1.5 text-sm text-text-primary scheme-dark focus:outline-none focus:border-neon-indigo/50 transition-colors"
+                  @change="yearFromDay(row)"
+                />
+              </div>
+              <div v-else>
+                <label :for="`series-entry-status-${row.key}`" class="block text-[11px] text-text-muted mb-1">Estado</label>
                 <select
-                  :id="`series-entry-status-${row.id}`"
+                  :id="`series-entry-status-${row.key}`"
                   v-model="row.status_viewed"
                   class="w-full bg-surface-2 border border-border-input rounded-lg px-2.5 py-1.5 text-sm text-text-primary focus:outline-none focus:border-neon-indigo/50 transition-colors cursor-pointer"
                 >
