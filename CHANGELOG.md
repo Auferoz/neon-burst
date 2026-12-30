@@ -6,6 +6,10 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.31.1 — 2026-12-30
+- Juegos jugados: el póster ocupa la tarjeta de arriba a abajo y la barra de logros termina a su misma altura
+- Todas las tarjetas miden lo mismo: un nombre, un estudio o unos géneros largos se cortan en vez de estirarlas, y las horas y tu puntaje siempre se ven
+
 ## 1.31.0 — 2026-12-29
 - Series: una temporada que viste otra vez puede figurar en cada año que la viste. Al agregarla, marca "La volví a ver" y elige el año y, si lo sabes, el día
 - En la lista y en la ficha las repeticiones llevan la marca "Repetida", y se corrigen o se borran sin tocar la primera vez

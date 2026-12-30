@@ -99,22 +99,27 @@ const artworkUrl = igdbImage(props.game.artworks, 'screenshot_big');
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="text-text-secondary/10"><rect x="2" y="2" width="20" height="20" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
     </div>
 
-    <div class="relative z-10 flex gap-4 p-2 flex-1">
+    <!--
+      Alto fijo: el póster (3:4) lo ocupa entero y la barra de logros termina a su
+      misma altura. Para que ningún dato estire la card, el título se corta en dos
+      líneas, el estudio en una y los géneros en dos filas.
+    -->
+    <div class="relative z-10 flex gap-3 p-2">
       <!-- Poster -->
-      <div class="shrink-0">
+      <div class="shrink-0 h-36 w-27">
         <img
           v-if="posterUrl"
           :src="posterUrl"
           :alt="`Poster de ${game.title}`"
-          class="w-20 sm:w-24 rounded-lg object-cover aspect-3/4 bg-surface-3"
+          class="size-full rounded-lg object-cover bg-surface-3"
           :style="{ viewTransitionName: `poster-${game.id}` }"
           loading="lazy"
-          width="80"
-          height="107"
+          width="108"
+          height="144"
         />
         <div
           v-else
-          class="w-16 sm:w-24 rounded-lg aspect-3/4 bg-surface-3 flex items-center justify-center text-text-secondary/50 text-xs"
+          class="size-full rounded-lg bg-surface-3 flex items-center justify-center text-text-secondary/50 text-xs"
           aria-hidden="true"
         >
           ?
@@ -122,9 +127,9 @@ const artworkUrl = igdbImage(props.game.artworks, 'screenshot_big');
       </div>
 
       <!-- Info -->
-      <div class="flex-1 min-w-0 flex flex-col">
+      <div class="flex-1 min-w-0 h-36 flex flex-col">
         <!-- Title + Estado -->
-        <div class="flex items-start justify-between gap-2 mb-2">
+        <div class="flex items-start justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-text-primary leading-snug line-clamp-2">
             {{ game.title }}
           </h3>
@@ -157,11 +162,10 @@ const artworkUrl = igdbImage(props.game.artworks, 'screenshot_big');
           </div>
         </div>
 
-        <!-- Meta -->
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-secondary mb-2">
-          <span>{{ game.companie }}</span>
-          <span class="text-surface-4" aria-hidden="true">&middot;</span>
-          <span>{{ game.console_pc }}</span>
+        <!-- Meta: el estudio va en su propia línea para que, si es largo, se corte solo él -->
+        <div v-if="game.companie" class="text-[11px] leading-tight text-text-secondary truncate">{{ game.companie }}</div>
+        <div class="flex items-center gap-x-1.5 text-[11px] leading-tight text-text-secondary whitespace-nowrap mb-1.5">
+          <span class="truncate">{{ game.console_pc }}</span>
           <span class="text-surface-4" aria-hidden="true">&middot;</span>
           <span>{{ game.horas_total }}h</span>
           <!-- Mi score: si no lo cargué, no aparece ni deja el separador suelto -->
@@ -181,12 +185,12 @@ const artworkUrl = igdbImage(props.game.artworks, 'screenshot_big');
         </div>
 
         <!-- Genre tags -->
-        <div class="flex flex-wrap gap-1 mb-2" role="list" aria-label="Géneros">
+        <div class="flex flex-wrap gap-1 max-h-[42px] overflow-hidden" role="list" aria-label="Géneros">
           <span
             v-for="g in game.genre.replace(/Hack and slash\/Beat 'em up/gi, 'Hack & Slash').split(',').map(s => s.trim()).filter(Boolean).slice(0, 3)"
             :key="g"
             role="listitem"
-            class="text-[10px] text-text-secondary bg-surface-3/80 px-1.5 py-0.5 rounded"
+            class="text-[10px] text-text-secondary bg-surface-3/80 px-1.5 py-0.5 rounded leading-[15px]"
           >
             {{ g }}
           </span>
@@ -197,7 +201,7 @@ const artworkUrl = igdbImage(props.game.artworks, 'screenshot_big');
 
         <!-- Logros bar -->
         <div v-if="game.logros_total > 0" :aria-label="`Logros: ${game.logros_obt} de ${game.logros_total}, ${logrosPercent}%`">
-          <div class="flex justify-between text-[10px] text-text-secondary mb-1">
+          <div class="flex justify-between text-[10px] leading-tight text-text-secondary mb-1">
             <span>Logros</span>
             <span>{{ game.logros_obt }}/{{ game.logros_total }} ({{ logrosPercent }}%)</span>
           </div>
