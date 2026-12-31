@@ -244,7 +244,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/movies/[id]` | GET, PUT, DELETE | GET: detalle por `tmdb_id` (acepta `trakt_id` por compatibilidad). PUT: edita `year_watched`/`platform`/`watched_on` (el día va junto con su año, o `null` para borrarlo) de una entrada de `movies_watched` por su `watched_id` (409 si choca con `UNIQUE(tmdb_id, year_watched)`). DELETE: borra una entrada de `movies_watched` por su `watched_id` |
 | `/api/movies/days` | PUT | `{days: [{tmdb_id, year_watched, watched_on}]}` → completa `watched_on` solo donde falta (app de Windows); nunca agrega películas |
 | `/api/movies/wanted` | GET, POST, DELETE | Películas por ver (`movies_wanted`, app de Windows). POST `{ tmdb_id }`; DELETE `?tmdb_id=<id>`. `createMovieEntry()` la saca de la lista al agregarla como vista |
-| `/api/movies/lookup` | GET | `?q=<slug\|url de Trakt\|id de TMDB>` → previsualización sin guardar, con `watched_years` |
+| `/api/movies/lookup` | GET | `?q=<slug\|url de Trakt\|id de TMDB>` → previsualización sin guardar, con `watched_years`, `runtime` (minutos) y `watch` (`{ stream, rent }`: dónde verla en Chile según TMDB/JustWatch, `toWatchOptions()`; `null` si no se sabe) |
 | `/api/movies/search` | GET | `?q=<título>` → resultados de TMDB `{ tmdb_id, title, original_title, year, poster, overview }[]` para elegir uno (la usa la app de Windows). Sin coincidencias devuelve `[]`, no 404. Busca el texto tal cual y, solo si no hay nada, toma un año final como filtro (`splitTrailingYear()`) |
 | `/api/movies/sync` | GET | Trigger Trakt movies sync (requires auth) |
 | `/api/movies/lists` | GET | Movie lists metadata |
@@ -253,7 +253,7 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/series/[id]` | GET, PUT, DELETE | Series entry CRUD by ID. 409 al borrar una temporada con repeticiones, o al llevarla al año de una |
 | `/api/series/rewatches/[id]` | PUT, DELETE | Corrige (`{ year_watched, watched_on?, platform }`) o borra una repetición. Se crean con `POST /api/series` y `rewatch: true` |
 | `/api/series/search` | GET | Igual que `/api/movies/search`, para series |
-| `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) `watched_seasons` (las ya registradas) y `watched_episodes` |
+| `/api/series/lookup` | GET | `?q=<id\|URL de TMDB>` → la serie sin guardar nada, con `seasons` (`{ number, episode_count, year }`, sin especiales) `watched_seasons` (las ya registradas) y `watched_episodes`. `runtime` (minutos por capítulo) y `watch` igual que en películas |
 | `/api/series/episodes` | GET | `?tmdb_id=<id>&from=<temporada>` → episodios según TMDB sin guardar nada (`title`, `genre`, `anime`, `image`, `wide`, `seasons: [{ number, episode_count, minutes, episodes: [{ number, name, air_date }] }]`), sin especiales. `number` es la posición en la temporada, igual que en el PUT. Responde la lista completa o 502, nunca a medias |
 | `/api/series/episodes` | PUT | `{ tmdb_id, season_number, year_watched, platform?, episodes: [{ number, watched_on }] }` → deja la temporada con **exactamente** esos episodios (idempotente; `watched_on` null = visto antes de llevar registro). Con el primero crea la temporada `ongoing`, con todos los de TMDB pasa a `completed`; nunca la borra, y `year_watched`/`platform` solo se escriben al crearla. 400 inválido, 404 TMDB no tiene la temporada, 502 TMDB no respondió |
 | `/api/series/sync` | GET | Trigger Trakt series sync (requires auth) |

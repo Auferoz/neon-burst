@@ -6,6 +6,9 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.33.0 — 2026-12-31
+- La app NeonBurst para Windows puede mostrar en qué plataformas de Chile está cada película o serie por ver, y cuánto dura (plataformas: datos de JustWatch)
+
 ## 1.32.0 — 2026-12-31
 - La app NeonBurst para Windows puede puntuar, corregir y borrar películas y series, también las repeticiones
 - Películas: se puede corregir el día en que viste una, y no solo el año

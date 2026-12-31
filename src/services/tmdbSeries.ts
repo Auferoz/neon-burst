@@ -19,6 +19,7 @@ import {
   splitTrailingYear, toSearchResults, toSeasonOptions, yearOf,
   type SeasonOption, type TmdbSearchHit, type TmdbSearchRow,
 } from '../utils/tmdbSearch';
+import { toWatchOptions, type TmdbWatchProviders, type WatchOptions } from '../utils/watchOptions';
 import { tmdbToScore } from './movieScores';
 
 const TMDB_API_URL = 'https://api.themoviedb.org/3';
@@ -111,6 +112,9 @@ export interface TmdbShowPreview {
   year: number | null;
   poster: string;
   overview: string;
+  /** Minutos por capítulo; 0 si TMDB no lo sabe. */
+  runtime: number;
+  watch: WatchOptions | null;
   seasons: SeasonOption[];
 }
 
@@ -118,7 +122,7 @@ export interface TmdbShowPreview {
 export async function fetchTmdbShowPreview(
   tmdbId: number
 ): Promise<{ available: boolean; preview: TmdbShowPreview | null }> {
-  const { status, data } = await tmdbRequest<TmdbTvShow>(`/tv/${tmdbId}`);
+  const { status, data } = await tmdbRequest<TmdbTvShow>(`/tv/${tmdbId}`, '&append_to_response=watch/providers');
   if (!data) return { available: status === 404, preview: null };
   return {
     available: true,
@@ -128,6 +132,8 @@ export async function fetchTmdbShowPreview(
       year: yearOf(data.first_air_date),
       poster: tmdbImage(data.poster_path, 'w342'),
       overview: data.overview || '',
+      runtime: data.episode_run_time?.[0] || data.last_episode_to_air?.runtime || 0,
+      watch: toWatchOptions(data['watch/providers']),
       seasons: toSeasonOptions(data.seasons),
     },
   };
@@ -198,6 +204,8 @@ interface TmdbTvShow {
   vote_average?: number;
   vote_count?: number;
   episode_run_time?: number[];
+  last_episode_to_air?: { runtime?: number | null } | null;
+  'watch/providers'?: TmdbWatchProviders;
   number_of_episodes?: number;
   status?: string;
   original_language?: string;

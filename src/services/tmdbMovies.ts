@@ -10,6 +10,7 @@ import { env } from 'cloudflare:workers';
 import type { CastMember, MovieImages, Video } from './moviesService';
 import { slugToQuery, type MediaQuery } from '../utils/mediaQuery';
 import { splitTrailingYear, toSearchResults, type TmdbSearchHit, type TmdbSearchRow } from '../utils/tmdbSearch';
+import { toWatchOptions, type TmdbWatchProviders, type WatchOptions } from '../utils/watchOptions';
 import { tmdbToScore } from './movieScores';
 
 const TMDB_API_URL = 'https://api.themoviedb.org/3';
@@ -62,6 +63,7 @@ interface TmdbMovie {
     backdrops?: Array<{ file_path: string }>;
     logos?: Array<{ file_path: string }>;
   };
+  'watch/providers'?: TmdbWatchProviders;
   release_dates?: {
     results?: Array<{ iso_3166_1: string; release_dates?: Array<{ certification?: string }> }>;
   };
@@ -279,6 +281,9 @@ export interface TmdbMoviePreview {
   released: string;
   poster: string;
   overview: string;
+  /** Minutos; 0 si TMDB no lo sabe. */
+  runtime: number;
+  watch: WatchOptions | null;
 }
 
 /**
@@ -288,7 +293,7 @@ export interface TmdbMoviePreview {
  * modal, que se dispara en cada búsqueda y no necesita el detalle completo.
  */
 export async function fetchTmdbMoviePreview(tmdbId: number): Promise<TmdbMoviePreview | null> {
-  const es = await tmdbFetch<TmdbMovie>(`/movie/${tmdbId}`);
+  const es = await tmdbFetch<TmdbMovie>(`/movie/${tmdbId}`, '&append_to_response=watch/providers');
   if (!es) return null;
 
   const title = await fetchTmdbEnglishTitle(tmdbId);
@@ -300,6 +305,8 @@ export async function fetchTmdbMoviePreview(tmdbId: number): Promise<TmdbMoviePr
     released: es.release_date || '',
     poster: tmdbImage(es.poster_path, 'w342'),
     overview: es.overview || '',
+    runtime: es.runtime || 0,
+    watch: toWatchOptions(es['watch/providers']),
   };
 }
 
