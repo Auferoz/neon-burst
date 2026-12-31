@@ -241,8 +241,9 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/wishlist/bulk` | POST | `{ games: [{ steam_appid, name, image?, release_label? }] }` (máx. 100, ya resueltos con `lookup`; se validan) → `INSERT OR IGNORE`, devuelve `{ added, skipped, message }` |
 | `/api/wishlist/[id]` | DELETE | Quita una entrada; si era un destacado también lo desmarca en `next_games_featured`. Devuelve `{ igdb_id }` desmarcado o `null` |
 | `/api/movies` | GET, POST | Lista de películas vistas (JOIN `movies_watched` ↔ `movies_cache`) / alta manual |
-| `/api/movies/[id]` | GET, PUT, DELETE | GET: detalle por `tmdb_id` (acepta `trakt_id` por compatibilidad). PUT: edita `year_watched`/`platform` de una entrada de `movies_watched` por su `watched_id` (409 si choca con `UNIQUE(tmdb_id, year_watched)`). DELETE: borra una entrada de `movies_watched` por su `watched_id` |
+| `/api/movies/[id]` | GET, PUT, DELETE | GET: detalle por `tmdb_id` (acepta `trakt_id` por compatibilidad). PUT: edita `year_watched`/`platform`/`watched_on` (el día va junto con su año, o `null` para borrarlo) de una entrada de `movies_watched` por su `watched_id` (409 si choca con `UNIQUE(tmdb_id, year_watched)`). DELETE: borra una entrada de `movies_watched` por su `watched_id` |
 | `/api/movies/days` | PUT | `{days: [{tmdb_id, year_watched, watched_on}]}` → completa `watched_on` solo donde falta (app de Windows); nunca agrega películas |
+| `/api/movies/wanted` | GET, POST, DELETE | Películas por ver (`movies_wanted`, app de Windows). POST `{ tmdb_id }`; DELETE `?tmdb_id=<id>`. `createMovieEntry()` la saca de la lista al agregarla como vista |
 | `/api/movies/lookup` | GET | `?q=<slug\|url de Trakt\|id de TMDB>` → previsualización sin guardar, con `watched_years` |
 | `/api/movies/search` | GET | `?q=<título>` → resultados de TMDB `{ tmdb_id, title, original_title, year, poster, overview }[]` para elegir uno (la usa la app de Windows). Sin coincidencias devuelve `[]`, no 404. Busca el texto tal cual y, solo si no hay nada, toma un año final como filtro (`splitTrailingYear()`) |
 | `/api/movies/sync` | GET | Trigger Trakt movies sync (requires auth) |
@@ -354,6 +355,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
 - `0009_series_rewatches` crea `series_rewatches`. **Va antes que el deploy de 1.31.0**: la lista y la ficha de series la leen.
+- `0010_movies_wanted` crea la tabla de películas por ver. **Va antes que el deploy de 1.32.0**: agregar una película también borra de esa tabla.
 - `0008_movies_watched_on` suma `watched_on` a `movies_watched`. **Va antes que el deploy de 1.30.0**: la lista de películas lee esa columna.
 - `0007_series_episodes` crea `series_episodes`. **Va antes que el deploy de 1.27.0**: la ficha de series lee esa tabla.
 - `0006_trakt_posters` suma `poster_trakt` a `movies_cache` y `series_cache`, y `season_posters_trakt_json` a `series_cache`, y copia ahí las URLs de Trakt guardadas (ver "Imágenes de Trakt caídas").
@@ -475,8 +477,8 @@ codificada raro no lo esquive (`isWrite()` en `src/utils/writeGuard.ts`, testead
 - Todo `fetch` del navegador que escriba usa **`pinFetch()`**, no `fetch()`: así aparece el PIN
 - Un endpoint nuevo que escriba **no puede ser GET**, o queda abierto
 - Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games`,
-  `/api/games/[id]`, `/api/movies`, `/api/series` y `/api/series/episodes` (`appKeyCovers()`): en
-  películas y series la app solo agrega, y marca episodios. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
+  `/api/games/[id]` y lo de películas y series: altas, ediciones, bajas, scores, días, episodios,
+  repeticiones y películas por ver (`appKeyCovers()`). No cubre los sync. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
   esa función. Las peticiones de la app llevan siempre
   `Content-Type: application/json`: sin él, Astro las rechaza como formulario de otro origen
 

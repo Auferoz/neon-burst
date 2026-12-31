@@ -6,6 +6,11 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.32.0 — 2026-12-31
+- La app NeonBurst para Windows puede puntuar, corregir y borrar películas y series, también las repeticiones
+- Películas: se puede corregir el día en que viste una, y no solo el año
+- Películas por ver: una lista nueva que usa la app. Cuando agregas una como vista, sale sola de esa lista
+
 ## 1.31.1 — 2026-12-30
 - Juegos jugados: el póster ocupa la tarjeta de arriba a abajo y la barra de logros termina a su misma altura
 - Todas las tarjetas miden lo mismo: un nombre, un estudio o unos géneros largos se cortan en vez de estirarlas, y las horas y tu puntaje siempre se ven

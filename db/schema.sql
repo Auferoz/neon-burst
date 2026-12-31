@@ -423,3 +423,14 @@ CREATE INDEX IF NOT EXISTS idx_todo_tasks_parent ON todo_tasks(parent_id);
 CREATE INDEX IF NOT EXISTS idx_todo_sections_project ON todo_sections(project_id);
 CREATE INDEX IF NOT EXISTS idx_todo_completions_task ON todo_completions(task_id);
 CREATE INDEX IF NOT EXISTS idx_todo_completions_completed_at ON todo_completions(completed_at);
+
+-- Películas por ver. Al agregar una como vista, sale de esta lista.
+CREATE TABLE IF NOT EXISTS movies_wanted (
+  tmdb_id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  year INTEGER,
+  released TEXT NOT NULL DEFAULT '',
+  poster TEXT NOT NULL DEFAULT '',
+  overview TEXT NOT NULL DEFAULT '',
+  added_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

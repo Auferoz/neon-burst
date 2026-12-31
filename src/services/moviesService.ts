@@ -10,6 +10,7 @@ import { fetchImdbRating } from './omdb';
 import { mergeFetchedScores, validateRatingPersonal } from './movieScores';
 import type { MovieDay } from '../utils/watchedDay';
 import { watchedYearLabel } from '../utils/watchedYear';
+import { dropWantedMovie } from './moviesWanted';
 
 const TRAKT_API_URL = 'https://api.trakt.tv';
 
@@ -308,6 +309,9 @@ export async function createMovieEntry(
     }
   }
 
+  // Ya se vio: deja de estar entre las películas por ver
+  await dropWantedMovie(db, tmdbId);
+
   const created = await getMovieEntry(db, tmdbId, data.year_watched);
   if (!created) throw new Error('La película se creó pero no se pudo leer de vuelta');
   return created;
@@ -385,13 +389,13 @@ export class DuplicateWatchedYearError extends Error {
 }
 
 /**
- * Edita `year_watched` y/o `platform` de una entrada de movies_watched.
+ * Edita `year_watched`, `platform` y/o `watched_on` de una entrada de movies_watched.
  * `data` ya viene validado (allowlist) por `validateMovieWatchedUpdate`.
  */
 export async function updateMovieEntry(
   db: D1Database,
   watchedId: number,
-  data: { year_watched?: number; platform?: string }
+  data: { year_watched?: number; platform?: string; watched_on?: string | null }
 ): Promise<MovieWatchedRow | null> {
   const fields: string[] = [];
   const values: unknown[] = [];
@@ -399,9 +403,15 @@ export async function updateMovieEntry(
   if (data.year_watched !== undefined) {
     fields.push('year_watched = ?');
     values.push(data.year_watched);
-    // Un día de otro año ya no vale. El año va como texto: D1 manda los números con decimales.
-    fields.push('watched_on = CASE WHEN substr(watched_on, 1, 4) = ? THEN watched_on END');
-    values.push(String(data.year_watched));
+    if (data.watched_on === undefined) {
+      // Un día de otro año ya no vale. El año va como texto: D1 manda los números con decimales.
+      fields.push('watched_on = CASE WHEN substr(watched_on, 1, 4) = ? THEN watched_on END');
+      values.push(String(data.year_watched));
+    }
+  }
+  if (data.watched_on !== undefined) {
+    fields.push('watched_on = ?');
+    values.push(data.watched_on);
   }
   if (data.platform !== undefined) {
     fields.push('platform = ?');

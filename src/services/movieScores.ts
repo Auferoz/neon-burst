@@ -1,4 +1,5 @@
 import { isWatchedYear } from '../utils/watchedYear';
+import { isDayOf } from '../utils/watchedDay';
 
 /**
  * Helpers puros para los scores de películas (TMDB, IMDb, personal), todos en
@@ -106,12 +107,13 @@ export function validateScoreUpdateBody(body: unknown): ScoreUpdateValidation {
 }
 
 export type MovieWatchedUpdateValidation =
-  | { ok: true; value: { year_watched?: number; platform?: string } }
+  | { ok: true; value: { year_watched?: number; platform?: string; watched_on?: string | null } }
   | { ok: false; error: string };
 
 /**
  * Valida el body de `PUT /api/movies/[id]` (por `watched_id`).
- * Solo `year_watched` y `platform` son editables; cualquier otro campo del
+ * `watched_on` va junto con su año, o null para borrarlo.
+ * Solo `year_watched`, `platform` y `watched_on` son editables; cualquier otro campo del
  * body se ignora en vez de rechazar la request (allowlist, no blocklist).
  * `year_watched` tiene que ser un año de 4 dígitos, o 0 si no se sabe; `platform` se recorta.
  */
@@ -121,7 +123,7 @@ export function validateMovieWatchedUpdate(body: unknown): MovieWatchedUpdateVal
   }
 
   const data = body as Record<string, unknown>;
-  const value: { year_watched?: number; platform?: string } = {};
+  const value: { year_watched?: number; platform?: string; watched_on?: string | null } = {};
 
   if ('year_watched' in data) {
     const year = data.year_watched;
@@ -137,6 +139,14 @@ export function validateMovieWatchedUpdate(body: unknown): MovieWatchedUpdateVal
       return { ok: false, error: 'platform debe ser texto' };
     }
     value.platform = platform.trim();
+  }
+
+  if ('watched_on' in data) {
+    const day = data.watched_on;
+    if (day !== null && (value.year_watched === undefined || !isDayOf(day, value.year_watched))) {
+      return { ok: false, error: 'watched_on debe ser AAAA-MM-DD y del mismo año que year_watched' };
+    }
+    value.watched_on = day as string | null;
   }
 
   return { ok: true, value };

@@ -23,9 +23,10 @@ describe('isWrite', () => {
 });
 
 describe('appKeyCovers', () => {
-  it('covers games, adding movies and series, and the episodes', () => {
-    for (const path of ['/api/games', '/api/games/7', '/api/movies', '/api/movies/days', '/api/series', '/api/series/episodes']) expect(appKeyCovers(path)).toBe(true);
-    for (const path of ['/api/movies/7', '/api/series/7', '/api/movies/score/7', '/api/series/score/lupin', '/api/movies/episodes', '/api/movies/days/1', '/api/series/episodes/1', '/api/series/rewatches/1', '/api/moviesx', '/api/seriesx',
+  it('covers games, movies and series, with their scores, episodes and repeats', () => {
+    for (const path of ['/api/games', '/api/games/7', '/api/movies', '/api/movies/7', '/api/movies/score/7', '/api/movies/days', '/api/movies/wanted',
+      '/api/series', '/api/series/7', '/api/series/score/lupin', '/api/series/score/see-2019', '/api/series/episodes', '/api/series/rewatches/1']) expect(appKeyCovers(path)).toBe(true);
+    for (const path of ['/api/movies/score', '/api/series/score', '/api/series/score/a/b', '/api/series/score/%2e%2e', '/api/movies/sync', '/api/series/sync', '/api/series/rewatches', '/api/movies/wanted/1', '/api/movies/episodes', '/api/movies/days/1', '/api/series/episodes/1', '/api/moviesx', '/api/seriesx',
       '/api/gamesx', '/api/games/7/x', '/api/games/x', '/api/todo/tasks', '/api/manga/1']) {
       expect(appKeyCovers(path)).toBe(false);
     }
