@@ -49,6 +49,13 @@ describe('isPrivateApiPath', () => {
     expect(isPrivateApiPath('/api/streaming/unlock')).toBe(false);
   });
 
+  it('matches what the Windows app shares and downloads, however it is spelled', () => {
+    for (const path of ['/api/app/state', '/api/app/state/', '/api/app/release', '/api/app/release/download', '/api/app/%73tate', '/%61pi/app/state', '/api//app/state']) {
+      expect(isPrivateApiPath(path)).toBe(true);
+    }
+    for (const path of ['/api/app/session', '/api/app/statement', '/api/app/%']) expect(isPrivateApiPath(path)).toBe(false);
+  });
+
   it('does not match page routes', () => {
     expect(isPrivateApiPath('/ListManga')).toBe(false);
     expect(isPrivateApiPath('/manga/30013')).toBe(false);

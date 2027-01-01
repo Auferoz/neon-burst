@@ -19,11 +19,12 @@ export function isWrite(method: string, pathname: string): boolean {
 
 /**
  * What the Windows app may change with its key: games, movies and series, with
- * their scores, days, episodes and repeats, and the movies to watch. Everything
- * else needs the PIN.
+ * their scores, days, episodes and repeats, the movies to watch, and what it
+ * shares between computers. It also opens its new versions. Everything else
+ * needs the PIN.
  */
 export function appKeyCovers(pathname: string): boolean {
-  return /^\/api\/(games(\/\d+)?|movies(\/(\d+|days|wanted|score\/\d+))?|series(\/(\d+|episodes|rewatches\/\d+|score\/[\w-]+))?)$/.test(pathname);
+  return /^\/api\/(games(\/\d+)?|movies(\/(\d+|days|wanted|score\/\d+))?|series(\/(\d+|episodes|rewatches\/\d+|score\/[\w-]+))?|app\/(state|release(\/download)?))$/.test(pathname);
 }
 
 /** `expected` is the APP_KEY secret; missing or short means no key is valid. */

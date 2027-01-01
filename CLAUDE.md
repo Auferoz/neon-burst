@@ -261,6 +261,9 @@ las 481 que vinieron de Trakt; la sinopsis se queda en español.
 | `/api/streaming/unlock` | POST | `{ pin }` → valida el PIN y emite la cookie de sesión |
 | `/api/streaming/lock` | POST | Borra la cookie de sesión de streaming |
 | `/api/app/session` | GET | La app de Windows comprueba su clave sin cambiar nada: 200 si `Authorization: Bearer <APP_KEY>` es válida, 403 si no |
+| `/api/app/state` | GET, PUT | Lo que comparten las PC con la app de Windows (`app_state`). **Privado también al leer** (clave de la app o PIN). GET → `{ revision, data }` (`data` null si no hay nada); con `?since=<revision>` responde solo `{ revision }` si no cambió. PUT `{ revision, data }` con la revisión de la que se partió: 409 con la vigente si otra PC guardó antes, 413 si pasa de 1,9 MB. El servidor no combina nada: lo hace la app |
+| `/api/app/release` | GET | Última versión de la app: `{ title, version, notes, size, sha256 }`, desde los releases del repo privado `Auferoz/neon-burst-app`. **Privado también al leer.** 503 sin `APP_RELEASE_TOKEN`, 404 sin releases, 502 si GitHub falla o no da la huella |
+| `/api/app/release/download` | GET | `?version=1.18.0` → el `NeonBurst.exe` de esa versión, sin guardarlo. La redirección de GitHub se sigue a mano para no mandar el token al almacenamiento |
 | `/api/series/detail/[slug]` | GET | Series full detail (on-demand fetch) |
 | `/api/steam/[appid]` | GET | Detalle en vivo de un juego de la biblioteca (404 si no está en `steam_cache`): `{ achievements, store }`, ambos `null` si Steam no los da. Pide en paralelo `GetPlayerAchievements` (400 "no stats" = sin logros), `GetSchemaForGame`, `GetGlobalAchievementPercentagesForApp`, `IPlayerService/GetGameAchievements/v1` (sin documentar, pero es la única que trae la descripción de los logros **ocultos**; las otras dos los devuelven vacíos) y `appdetails`; el mapeo puro vive en `src/utils/steamGameDetail.ts`. Requiere el perfil de Steam con "Detalles del juego" públicos. `private, max-age=120` |
 | `/api/steam/raffle-lists` | GET, POST | Listas del sorteo `{ id, name, appids[] }[]` / alta `{ name, appids? }` (1-60 caracteres; 409 si el nombre ya existe, sin distinguir mayúsculas). Con `appids` la crea ya llena; solo se guardan los que están en `steam_cache` (filtrado en SQL, de a 90 por sentencia por el límite de 100 parámetros de D1) |
@@ -334,6 +337,9 @@ y se pierde el lote entero de 50.
   `fecha_inicio`/`fecha_final` en `DD/MM/YYYY`, `rating_personal` 0-100, mismas convenciones
   que `dates_played` y `rating_personal` de `games`)
 
+**Windows app**:
+- **app_state** — Una sola fila (`id` = 1) con el progreso de la app en JSON (`data`) y su `revision`, que sube con cada cambio (`src/services/appState.ts`)
+
 **Streaming tables**:
 - **streaming_accounts** — Cuentas de servicios de streaming (name UNIQUE, url, logo, email, password, plan, sort_order). Sustituye a `src/data/SSAccounts.js`, que está en `.gitignore`
 - **streaming_attempts** — Freno de fuerza bruta del PIN (ip PK, fails, locked_until)
@@ -354,6 +360,7 @@ misma vía que `--command`, no por la importación de `--file`, así que no le a
 `Auth error [code: 10000]` de abajo. Escríbelas idempotentes cuando se pueda
 (`IF EXISTS`/`IF NOT EXISTS`, `UPDATE` con `WHERE` que no vuelva a matchear).
 
+- `0011_app_state` crea la tabla de lo que comparten las PC con la app. **Va antes que el deploy de 1.34.0**: `/api/app/state` la lee.
 - `0009_series_rewatches` crea `series_rewatches`. **Va antes que el deploy de 1.31.0**: la lista y la ficha de series la leen.
 - `0010_movies_wanted` crea la tabla de películas por ver. **Va antes que el deploy de 1.32.0**: agregar una película también borra de esa tabla.
 - `0008_movies_watched_on` suma `watched_on` a `movies_watched`. **Va antes que el deploy de 1.30.0**: la lista de películas lee esa columna.
@@ -465,7 +472,8 @@ bloqueada, ni siquiera un PIN correcto pasa. Un acierto borra la fila.
 no hay un PIN separado. `src/middleware.ts` exige
 `isValidSessionToken()` para **todo** `/api/todo/*` y `/api/manga/*` (`isPrivateApiPath()` en
 `src/utils/todo/routeMatch.ts`), devolviendo **403** (no 401, mismo motivo que el punto
-siguiente) con `{ "error": "Sesión requerida" }`. Para desarrollar Todo en local hace
+siguiente) con `{ "error": "Sesión requerida" }`. También son privados `/api/app/state` y
+`/api/app/release`, que además se abren con la clave de la app. Para desarrollar Todo en local hace
 falta `STREAMING_PIN` y `STREAMING_SESSION_SECRET` en `.dev.vars` o `.env` (ver
 "Environment Variables"); sin esas dos variables, `/myTodoist` se queda en el gate del PIN
 para siempre, incluso con el PIN correcto.
@@ -478,7 +486,7 @@ codificada raro no lo esquive (`isWrite()` en `src/utils/writeGuard.ts`, testead
 - Un endpoint nuevo que escriba **no puede ser GET**, o queda abierto
 - Alternativa a la cookie: `Authorization: Bearer <APP_KEY>`, solo para `/api/games`,
   `/api/games/[id]` y lo de películas y series: altas, ediciones, bajas, scores, días, episodios,
-  repeticiones y películas por ver (`appKeyCovers()`). No cubre los sync. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
+  repeticiones y películas por ver, más `/api/app/state` y `/api/app/release` (`appKeyCovers()`). No cubre los sync. Es la clave de la app NeonBurst de Windows; al darle más permisos hay que ampliar
   esa función. Las peticiones de la app llevan siempre
   `Content-Type: application/json`: sin él, Astro las rechaza como formulario de otro origen
 
@@ -773,6 +781,8 @@ Required in `.env` locally and as Cloudflare secrets for the worker:
   Streaming/Todo. Igual que la de arriba, hace falta en local para desarrollar Todo
 - `APP_KEY` — Clave de la app NeonBurst de Windows (`npx wrangler secret put APP_KEY`; la genera la
   app). Mínimo 32 caracteres; vacía o más corta equivale a no aceptar ninguna
+- `APP_RELEASE_TOKEN` — Token *fine-grained* de GitHub, solo para el repo `Auferoz/neon-burst-app` y solo con
+  `Contents: Read-only`. Con él la web entrega las versiones nuevas de la app. Sin él, la app no se actualiza sola
 - `STEAM_SYNC_URL` / `NEXT_GAMES_SYNC_URL` / `MOVIES_SYNC_URL` / `SERIES_SYNC_URL` — Remote worker sync endpoint URLs (las cuatro se leen en build time por `integrations/cloudflare-cron.ts` y quedan inlineadas en el handler `scheduled`; si faltan al buildear, el cron apunta a URLs vacías)
 
 ### DB Sync Scripts (Windows Shell Notes)

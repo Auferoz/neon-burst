@@ -6,6 +6,10 @@ y el home la muestra desde ahí. Reglas en CLAUDE.md → "Versionado".
 Las versiones anteriores a 1.11.0 se reconstruyeron a partir del historial de git
 (los commits viejos no seguían convenciones), así que sus fechas son aproximadas.
 
+## 1.34.0 — 2026-12-31
+- La app NeonBurst para Windows puede compartir tus capítulos marcados, tus series y tu experiencia entre varias PC
+- La app puede avisar que hay una versión nueva y bajarla desde la web. Las dos cosas piden la clave de la app: sin ella no se ven
+
 ## 1.33.0 — 2026-12-31
 - La app NeonBurst para Windows puede mostrar en qué plataformas de Chile está cada película o serie por ver, y cuánto dura (plataformas: datos de JustWatch)
 

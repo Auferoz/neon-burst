@@ -2,6 +2,8 @@
  * Who may use the API:
  * - /api/todo/** and /api/manga/** (reads included): PIN session, same cookie
  *   as /streaming.
+ * - /api/app/state and /api/app/release/** (reads included): the Windows app's
+ *   key, or the PIN session.
  * - Any other write: PIN session, or the Windows app's key where it applies.
  * - Any other read passes through untouched.
  *
